@@ -57,6 +57,8 @@ class PromptCenteringTransformer(BaseEstimator, TransformerMixin):
         multi_mask = (group_counts[inverse_indices] > 1)
         X_centered = X.copy()
         X_centered[multi_mask] -= group_means[inverse_indices[multi_mask]]
+        if self.fallback_global_mean and self.global_mean_ is not None:
+            X_centered[~multi_mask] -= self.global_mean_
         return X_centered
 
     def fit_transform(

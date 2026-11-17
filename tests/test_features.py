@@ -254,7 +254,7 @@ class TestPromptCentering:
         ], dtype=np.float32)
         prompt_ids = ["p1", "p2", "p1"]
 
-        transformer = PromptCenteringTransformer()
+        transformer = PromptCenteringTransformer(fallback_global_mean=False)
         X_centered = transformer.fit_transform(X, prompt_ids)
 
         # p1 is multi-passage, centered around [11.0, 21.0]
@@ -263,6 +263,13 @@ class TestPromptCentering:
 
         # p2 is single-passage; its relative feature values should not become [0.0, 0.0]
         assert not np.allclose(X_centered[1], [0.0, 0.0])
+        assert np.allclose(X_centered[1], [50.0, 60.0])
+
+        # If fallback_global_mean is True, subtracts dataset global mean
+        transformer_fallback = PromptCenteringTransformer(fallback_global_mean=True)
+        X_centered_fb = transformer_fallback.fit_transform(X, prompt_ids)
+        expected_global_mean = np.mean(X, axis=0)
+        assert np.allclose(X_centered_fb[1], [50.0, 60.0] - expected_global_mean)
 
     def test_vectorized_throughput(self):
         """Centering 5,000 samples must complete in under 0.5s without row-by-row iteration."""
