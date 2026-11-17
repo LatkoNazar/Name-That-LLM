@@ -13,6 +13,10 @@ from src.models.specialists import (
     GeminiSpecialist,
     GLMSpecialist,
 )
+from src.models.ensemble import (
+    LogSumExpCombiner,
+    OptunaEnsembleTuner,
+)
 
 __all__ = [
     "BaseSpecialist",
@@ -24,4 +28,6 @@ __all__ = [
     "GPTSpecialist",
     "GeminiSpecialist",
     "GLMSpecialist",
+    "LogSumExpCombiner",
+    "OptunaEnsembleTuner",
 ]
