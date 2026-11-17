@@ -15,6 +15,14 @@
 | `TF-IDF + Logistic Regression` | 0.3289 | 0.3275 | 67.25% | Baseline |
 | `Ridge + Logistic Blend + Re-Ranker` | 0.3504 | 0.3510 | 68.40% | Current Best |
 
+## Modular Provider Specialists (5-Fold Prompt-Disjoint CV)
+- `[2026-11-17 16:50]` `[BENCHMARK]` **Provider Specialists Within-Family Disambiguation:**
+  - `ClaudeSpecialist` (5 models): **0.4911 BA** (Chance: 0.2000, Global Base: 0.4643, Delta: **+29.11%** over chance, **+2.68%** over global).
+  - `GPTSpecialist` (5 models): **0.4533 BA** (Chance: 0.2000, Global Base: 0.3920, Delta: **+25.33%** over chance, **+6.13%** over global).
+  - `GeminiSpecialist` (4 models): **0.4217 BA** (Chance: 0.2500, Delta: **+17.17%** over chance).
+  - `GLMSpecialist` (2 models): **0.5400 BA** (Chance: 0.5000, Global Base: 0.4800, Delta: **+4.00%** over chance, **+6.00%** over global).
+- `[2026-11-17 16:50]` `[FACT]` **Decoupled OOF Caching:** Serialized estimators persisted to `artifacts/models/<provider>/` (`model.joblib`, `meta.json`). Probability matrices cached to `artifacts/oof/<provider>_oof.parquet` with string sample IDs matching `train.csv` shape `(2699, K_family + 2)`. Zero circular imports across specialist deep modules.
+
 ## Implementation Invariants & Performance
 - `[2026-11-17 15:35]` `[PERF]` Dense stylometry matrix must be computed via vectorized regex (`re.finditer`) or NumPy string operations. Avoid row-by-row `df.apply` in hot loops.
 - `[2026-11-17 15:35]` `[INVARIANT]` Always preserve string IDs with leading zeros (`dtype=str`) for `id` and `prompt_id`.
