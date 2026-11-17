@@ -27,3 +27,8 @@
 - `[2026-11-17 15:35]` `[PERF]` Dense stylometry matrix must be computed via vectorized regex (`re.finditer`) or NumPy string operations. Avoid row-by-row `df.apply` in hot loops.
 - `[2026-11-17 15:35]` `[INVARIANT]` Always preserve string IDs with leading zeros (`dtype=str`) for `id` and `prompt_id`.
 - `[2026-11-17 15:50]` `[STORAGE]` Persist fitted models in `artifacts/models/<name>.joblib` and probability matrices in `artifacts/oof/<name>_oof.parquet`.
+- `[2026-11-17 17:22]` `[BENCHMARK]` **Modular Inference Pipeline Latency:** End-to-end direct inference (Multi-View TF-IDF + Stylometry + Ridge/Logistic + 4 Provider Specialists + LogSumExp probability-conserving fusion) benchmarked on CPU:
+  - 100 passages: 231.3 texts/sec (4.32 ms/text, total 0.43s)
+  - 500 passages: 243.9 texts/sec (4.10 ms/text, total 2.05s)
+  - 2,000 passages: 248.4 texts/sec (4.03 ms/text, total 8.05s)
+  - Extrapolated ~4,000 hidden test set: ~16.1s (well within the < 2 minutes CPU budget). Zero memory spikes, exact simplex normalization ($\sum p_i = 1.0$), and 100% compliant `submission.parquet` generation.

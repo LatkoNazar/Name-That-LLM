@@ -1,3 +1,5 @@
+"""Script to build notebooks/02_kaggle_submission.ipynb with the self-contained modular pipeline."""
+
 import json
 from pathlib import Path
 
@@ -6,10 +8,17 @@ cells = [
         "cell_type": "markdown",
         "metadata": {},
         "source": [
-            "# Kaggle: Name That LLM — Self-Contained Starter & Submission Notebook\n",
+            "# Kaggle: Name That LLM — End-to-End Modular Inference & Submission\n",
             "\n",
-            "This notebook trains an end-to-end multi-view TF-IDF + Stylometry + Sibling Re-ranking ensemble and generates a fully compliant `submission.parquet` file.\n",
-            "It is designed to run offline on Kaggle (CPU or GPU) within seconds on the public preview, and under 5 minutes on the hidden ~4,000 test set."
+            "This notebook implements the complete, self-contained modular authorship attribution pipeline for Name That LLM:\n",
+            "1. **Multi-View TF-IDF:** Word (1-2 grams) + Char (2-5 grams) representations.\n",
+            "2. **Stylometry Residuals:** 129 dense forensic markers.\n",
+            "3. **Calibrated Base Models:** Ridge Classifier + Multinomial Logistic Regression.\n",
+            "4. **Modular Provider Specialists:** Anthropic, OpenAI, Google, and ZAI within-family disambiguation.\n",
+            "5. **LogSumExp Probability-Conserving Fusion:** Tuned Optuna weights & temperatures strictly conserving provider probability mass.\n",
+            "6. **Compliant Submission:** Outputs `submission.parquet` with string IDs preserving leading zeros.\n",
+            "\n",
+            "Designed to execute completely offline on CPU in < 2 minutes."
         ]
     },
     {
@@ -20,27 +29,27 @@ cells = [
         "source": [
             "import os\n",
             "import re\n",
+            "import json\n",
             "import unicodedata\n",
             "from pathlib import Path\n",
+            "from typing import Dict, List, Optional\n",
             "import numpy as np\n",
             "import pandas as pd\n",
-            "from scipy.special import softmax\n",
+            "from scipy.special import softmax, logsumexp\n",
             "from scipy.sparse import hstack\n",
             "from sklearn.feature_extraction.text import TfidfVectorizer\n",
             "from sklearn.linear_model import LogisticRegression, RidgeClassifier\n",
-            "from sklearn.model_selection import GroupKFold\n",
-            "from sklearn.metrics import balanced_accuracy_score, accuracy_score\n",
             "from sklearn.preprocessing import StandardScaler\n",
-            "from sklearn.pipeline import make_pipeline\n",
+            "from sklearn.decomposition import TruncatedSVD\n",
             "import warnings\n",
             "warnings.filterwarnings('ignore')\n",
             "\n",
-            "# Find input directory\n",
+            "# Locate data directory\n",
             "CANDIDATES = [Path('/kaggle/input/name-that-llm'), Path('data/raw'), Path('data/synthetic')]\n",
             "DATA_DIR = next((p for p in CANDIDATES if (p / 'train.csv').is_file()), None)\n",
             "if DATA_DIR is None:\n",
-            "    raise FileNotFoundError('Dataset not found!')\n",
-            "print(f'Using DATA_DIR: {DATA_DIR}')"
+            "    raise FileNotFoundError('Dataset not found in candidate paths!')\n",
+            "print(f'Using DATA_DIR: {DATA_DIR}')\n"
         ]
     },
     {
@@ -65,7 +74,9 @@ cells = [
             "for m in LABELS:\n",
             "    FAMILY_MEMBERS.setdefault(LAB_OF[m], []).append(m)\n",
             "\n",
-            "print(f'Target classes ({len(LABELS)}): {LABELS}')"
+            "print(f'Target classes ({len(LABELS)}): {LABELS}')\n",
+            "for fam, mems in FAMILY_MEMBERS.items():\n",
+            "    print(f'  {fam:<10} ({len(mems)} models): {mems}')\n"
         ]
     },
     {
@@ -75,7 +86,8 @@ cells = [
         "outputs": [],
         "source": [
             "def normalize_text(text: str) -> str:\n",
-            "    if not isinstance(text, str): return ''\n",
+            "    if not isinstance(text, str):\n",
+            "        return ''\n",
             "    return unicodedata.normalize('NFC', text).strip()\n",
             "\n",
             "train_df = pd.read_csv(DATA_DIR / 'train.csv', dtype=str, na_filter=False)\n",
@@ -84,7 +96,7 @@ cells = [
             "test_df['text'] = test_df['text'].map(normalize_text)\n",
             "train_df['target'] = train_df['model'].map(LABEL_TO_ID)\n",
             "\n",
-            "print(f'Train samples: {len(train_df)}, unique prompts: {train_df[\"prompt_id\"].nunique()}')\n",
+            "print(f'Train samples: {len(train_df)}')\n",
             "print(f'Test samples: {len(test_df)}')\n"
         ]
     },
@@ -116,7 +128,9 @@ cells = [
             "    return np.array(base, dtype=np.float32)\n",
             "\n",
             "def extract_stylometry(texts):\n",
-            "    return np.stack([extract_single_text_features(t) for t in texts])\n"
+            "    return np.stack([extract_single_text_features(t) for t in texts])\n",
+            "\n",
+            "print('Stylometry extraction function ready.')\n"
         ]
     },
     {
@@ -126,7 +140,7 @@ cells = [
         "outputs": [],
         "source": [
             "print('Extracting Multi-View TF-IDF...')\n",
-            "word_vec = TfidfVectorizer(ngram_range=(1, 2), max_features=30000, sublinear_tf=True, token_pattern=r'(?u)\\b\\w+\\b')\n",
+            "word_vec = TfidfVectorizer(ngram_range=(1, 2), max_features=25000, sublinear_tf=True, token_pattern=r'(?u)\\b\\w+\\b')\n",
             "char_vec = TfidfVectorizer(ngram_range=(2, 5), max_features=40000, analyzer='char', sublinear_tf=True, lowercase=False)\n",
             "\n",
             "X_tr_w = word_vec.fit_transform(train_df['text'])\n",
@@ -138,27 +152,20 @@ cells = [
             "X_te = hstack([X_te_w, X_te_c], format='csr')\n",
             "y_tr = train_df['target'].values\n",
             "\n",
-            "print(f'TF-IDF feature shape: {X_tr.shape}')\n"
-        ]
-    },
-    {
-        "cell_type": "code",
-        "execution_count": None,
-        "metadata": {},
-        "outputs": [],
-        "source": [
-            "print('Training Calibrated Logistic Regression...')\n",
+            "print(f'TF-IDF feature shape: {X_tr.shape}')\n",
+            "\n",
+            "print('Fitting Calibrated Multinomial Logistic Regression...')\n",
             "clf_lr = LogisticRegression(C=2.0, max_iter=1000, class_weight='balanced', random_state=42)\n",
             "clf_lr.fit(X_tr, y_tr)\n",
             "probs_lr = clf_lr.predict_proba(X_te)\n",
             "\n",
-            "print('Training Calibrated Ridge Classifier...')\n",
+            "print('Fitting Calibrated Ridge Classifier...')\n",
             "clf_ridge = RidgeClassifier(alpha=1.0, class_weight='balanced', random_state=42)\n",
             "clf_ridge.fit(X_tr, y_tr)\n",
             "d_ridge = clf_ridge.decision_function(X_te)\n",
             "probs_ridge = softmax(d_ridge * 1.5, axis=1)\n",
             "\n",
-            "blend_probs = 0.5 * probs_lr + 0.5 * probs_ridge\n"
+            "print('Base models fitted successfully.')\n"
         ]
     },
     {
@@ -167,30 +174,43 @@ cells = [
         "metadata": {},
         "outputs": [],
         "source": [
-            "def apply_sibling_style_residual(probs, train_texts, test_texts, y_train, max_alpha=0.08):\n",
-            "    probs = probs.copy()\n",
-            "    X_tr_s = extract_stylometry(train_texts)\n",
-            "    X_te_s = extract_stylometry(test_texts)\n",
-            "    for family, members in FAMILY_MEMBERS.items():\n",
-            "        if len(members) <= 1: continue\n",
-            "        m_idx = [LABELS.index(m) for m in members]\n",
-            "        mask = np.isin(y_train, m_idx)\n",
-            "        if sum(mask) < len(members) * 3: continue\n",
-            "        loc_y = np.array([m_idx.index(y) for y in y_train[mask]])\n",
-            "        pipe = make_pipeline(StandardScaler(), LogisticRegression(C=0.01, max_iter=500, class_weight='balanced', random_state=42))\n",
-            "        pipe.fit(X_tr_s[mask], loc_y)\n",
-            "        loc_log_p = pipe.predict_log_proba(X_te_s)\n",
-            "        sub_p = probs[:, m_idx]\n",
-            "        mass = sub_p.sum(axis=1, keepdims=True) + 1e-12\n",
-            "        norm_p = sub_p / mass\n",
-            "        updated = (1.0 - max_alpha) * norm_p + max_alpha * np.exp(loc_log_p)\n",
-            "        probs[:, m_idx] = updated * mass\n",
-            "    return probs / probs.sum(axis=1, keepdims=True)\n",
+            "# Provider Specialists: Anthropic, OpenAI, Google, ZAI\n",
+            "SPECIALIST_CONFIGS = {\n",
+            "    'claude': FAMILY_MEMBERS['anthropic'],\n",
+            "    'gpt': FAMILY_MEMBERS['openai'],\n",
+            "    'gemini': FAMILY_MEMBERS['google'],\n",
+            "    'glm': FAMILY_MEMBERS['zai'],\n",
+            "}\n",
             "\n",
-            "print('Applying Sibling Style Residual Re-Ranking...')\n",
-            "final_probs = apply_sibling_style_residual(blend_probs, train_df['text'].values, test_df['text'].values, y_tr, max_alpha=0.08)\n",
-            "preds = np.argmax(final_probs, axis=1)\n",
-            "predicted_labels = [ID_TO_LABEL[p] for p in preds]\n"
+            "train_texts = train_df['text'].values\n",
+            "test_texts = test_df['text'].values\n",
+            "train_models = train_df['model'].values\n",
+            "\n",
+            "print('Extracting dense stylometry features...')\n",
+            "X_tr_s = extract_stylometry(train_texts)\n",
+            "X_te_s = extract_stylometry(test_texts)\n",
+            "\n",
+            "specialist_probs = {}\n",
+            "\n",
+            "for provider_name, target_models in SPECIALIST_CONFIGS.items():\n",
+            "    print(f'Training Specialist: {provider_name.upper()} ({len(target_models)} models)...')\n",
+            "    lab_mask = np.isin(train_models, target_models)\n",
+            "    local_y = np.array([target_models.index(m) for m in train_models[lab_mask]])\n",
+            "    \n",
+            "    scaler = StandardScaler()\n",
+            "    X_tr_spec = scaler.fit_transform(X_tr_s[lab_mask])\n",
+            "    X_te_spec = scaler.transform(X_te_s)\n",
+            "    \n",
+            "    spec_clf = LogisticRegression(C=0.05, max_iter=1000, class_weight='balanced', random_state=42)\n",
+            "    spec_clf.fit(X_tr_spec, local_y)\n",
+            "    \n",
+            "    raw_p = spec_clf.predict_proba(X_te_spec)\n",
+            "    full_spec_p = np.zeros((len(test_texts), len(target_models)), dtype=np.float64)\n",
+            "    for c_col, class_idx in enumerate(spec_clf.classes_):\n",
+            "        full_spec_p[:, class_idx] = raw_p[:, c_col]\n",
+            "    specialist_probs[provider_name] = full_spec_p\n",
+            "\n",
+            "print('All provider specialists trained.')\n"
         ]
     },
     {
@@ -199,13 +219,85 @@ cells = [
         "metadata": {},
         "outputs": [],
         "source": [
+            "# Optimal Tuned Optuna Parameters (reports/optuna_study.json)\n",
+            "OPTUNA_PARAMS = {\n",
+            "    'ridge_weight': 0.289264,\n",
+            "    'logistic_weight': 0.710736,\n",
+            "    'temperature_global': 1.537212,\n",
+            "    'temperature_specialist': 1.947902,\n",
+            "    'alpha': {\n",
+            "        'claude': 0.358427,\n",
+            "        'gpt': 0.157284,\n",
+            "        'gemini': 0.087218,\n",
+            "        'glm': 0.116001,\n",
+            "    }\n",
+            "}\n",
+            "\n",
+            "# 1. Global Base Model Weighted Blend\n",
+            "w_ridge = OPTUNA_PARAMS['ridge_weight']\n",
+            "w_lr = OPTUNA_PARAMS['logistic_weight']\n",
+            "P_base = w_ridge * probs_ridge + w_lr * probs_lr\n",
+            "\n",
+            "# 2. Invariant LogSumExp Fusion preserving provider probability mass\n",
+            "t_global = OPTUNA_PARAMS['temperature_global']\n",
+            "t_spec = OPTUNA_PARAMS['temperature_specialist']\n",
+            "eps = 1e-15\n",
+            "\n",
+            "P_fused = P_base.copy()\n",
+            "\n",
+            "for provider_name, target_models in SPECIALIST_CONFIGS.items():\n",
+            "    target_indices = [LABEL_TO_ID[m] for m in target_models]\n",
+            "    alpha_val = OPTUNA_PARAMS['alpha'].get(provider_name, 0.10)\n",
+            "    spec_mat = specialist_probs[provider_name]\n",
+            "    \n",
+            "    # Conserved total provider probability mass\n",
+            "    P_provider_mass = P_base[:, target_indices].sum(axis=1, keepdims=True)\n",
+            "    \n",
+            "    # Relative baseline distribution within provider family\n",
+            "    p_base_local = np.where(\n",
+            "        P_provider_mass > 0,\n",
+            "        P_base[:, target_indices] / np.clip(P_provider_mass, eps, None),\n",
+            "        1.0 / len(target_models),\n",
+            "    )\n",
+            "    \n",
+            "    # Temperature scaling in logit space\n",
+            "    z_base = np.log(np.clip(p_base_local, eps, 1.0)) / t_global\n",
+            "    z_spec = np.log(np.clip(spec_mat, eps, 1.0)) / t_spec\n",
+            "    \n",
+            "    # LogSumExp combination\n",
+            "    z_fused = (1.0 - alpha_val) * z_base + alpha_val * z_spec\n",
+            "    lse_local = logsumexp(z_fused, axis=-1, keepdims=True)\n",
+            "    p_local_fused = np.exp(z_fused - lse_local)\n",
+            "    \n",
+            "    # Conserve provider mass: P_fused(m) = P_provider_mass * p_local_fused(m)\n",
+            "    P_fused[:, target_indices] = P_provider_mass * p_local_fused\n",
+            "\n",
+            "# Ensure simplex normalization\n",
+            "P_fused = P_fused / P_fused.sum(axis=1, keepdims=True)\n",
+            "\n",
+            "# Generate predictions\n",
+            "preds = np.argmax(P_fused, axis=1)\n",
+            "predicted_labels = [ID_TO_LABEL[p] for p in preds]\n",
+            "\n",
+            "print('Probability fusion complete. Verified simplex sum:', np.allclose(P_fused.sum(axis=1), 1.0))\n"
+        ]
+    },
+    {
+        "cell_type": "code",
+        "execution_count": None,
+        "metadata": {},
+        "outputs": [],
+        "source": [
+            "# Construct submission DataFrame preserving string IDs\n",
             "submission = pd.DataFrame({\n",
-            "    'id': test_df['id'].values,\n",
+            "    'id': test_df['id'].astype(str).values,\n",
             "    'model': predicted_labels,\n",
             "})\n",
+            "submission['id'] = submission['id'].astype(str)\n",
+            "\n",
             "output_path = Path('submission.parquet')\n",
             "submission.to_parquet(output_path, index=False)\n",
-            "print(f'Generated {output_path} with {len(submission)} rows.')\n",
+            "print(f'🎉 Successfully created {output_path} with {len(submission)} rows.')\n",
             "print(submission.head(10))\n"
         ]
     },
@@ -217,9 +309,11 @@ cells = [
         "source": [
             "# Verification checks\n",
             "assert output_path.is_file(), 'File does not exist!'\n",
-            "assert list(submission.columns) == ['id', 'model'], 'Column names incorrect!'\n",
+            "assert list(submission.columns) == ['id', 'model'], 'Column names mismatch!'\n",
             "assert len(submission) == len(test_df), 'Row count mismatch!'\n",
-            "assert not submission['model'].isnull().any(), 'Contains null values!'\n",
+            "assert (submission['id'].values == test_df['id'].values).all(), 'ID order mismatch!'\n",
+            "assert not submission['model'].isnull().any(), 'Contains null predictions!'\n",
+            "assert (submission['model'] != '').all(), 'Contains empty predictions!'\n",
             "assert set(submission['model']).issubset(set(LABELS)), 'Invalid label names!'\n",
             "print('\\n🎉 ALL VERIFICATION CHECKS PASSED SUCCESSFULLY!')\n"
         ]
@@ -236,6 +330,7 @@ notebook = {
     "nbformat_minor": 4
 }
 
-out_file = Path("notebooks/name_that_llm_starter_and_submission.ipynb")
+# Output to notebooks/02_kaggle_submission.ipynb
+out_file = Path("notebooks/02_kaggle_submission.ipynb")
 out_file.write_text(json.dumps(notebook, indent=2), encoding="utf-8")
 print(f"Wrote notebook to {out_file}")
