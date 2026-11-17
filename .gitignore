@@ -22,7 +22,9 @@ data/raw/
 *.pt
 *.safetensors
 *.bin
-models/
+*.joblib
+/models/
+artifacts/
 checkpoints/
 
 # Jupyter
