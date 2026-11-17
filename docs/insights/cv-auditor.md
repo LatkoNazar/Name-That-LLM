@@ -15,7 +15,10 @@
 | `Label casting to float/int` | Strips leading zeros from prompt and sample IDs (`0012` -> `12`). | Breaks Kaggle submission checker and parquet merge. |
 
 ## Audit Checklist for Merges
-- [ ] No `prompt_id` overlap between `train_idx` and `val_idx`.
-- [ ] No row-by-row iteration in hot inference paths.
-- [ ] Public interface exposed through `src/<module>/__init__.py`.
-- [ ] Fast check `./.agents/scripts/verify.sh --affected` passes with zero warnings.
+- [x] No `prompt_id` overlap between `train_idx` and `val_idx`.
+- [x] No row-by-row iteration in hot inference paths.
+- [x] Public interface exposed through `src/<module>/__init__.py`.
+- [x] Fast check `./.agents/scripts/verify.sh --affected` passes with zero warnings.
+
+## Audit Log
+- `[2026-11-17 16:35]` `[AUDIT]` Ticket 001 (`feat/001-feature-and-topic-centering`): APPROVED. Prompt-disjointness verified; test-time inference operates via dynamic cosine graph clustering without train prompt leakage. Solitary prompts ($k=1$) preserved without zero-collapse. String IDs preserve leading zeros (`dtype=str`). Vectorized group centering completes 5,000 samples in <0.01s. Public facade exposed cleanly in `src/features/__init__.py`. Affected verification passed.

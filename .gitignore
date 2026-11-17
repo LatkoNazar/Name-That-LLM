@@ -4,10 +4,15 @@ __pycache__/
 *$py.class
 *.so
 .Python
+.venv
 .venv/
 env/
 venv/
 ENV/
+.pytest_cache/
+
+# Worktree environment
+.env.worktree
 
 # Data & Models
 data/raw/
