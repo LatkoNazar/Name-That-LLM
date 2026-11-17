@@ -15,6 +15,8 @@ Whenever a new model or structural decision is introduced, agents and engineers 
   - *Why global models fail on sibling models (>80% of errors) and why local specialists under LogSumExp mass conservation solve it without breaking global confidence.*
 - [ADR-004: Forbidden Hungarian Algorithm Override](file:///home/nazar/Projects/Name-That-LLM/docs/decisions/ADR-004-forbidden-hungarian-matching.md)
   - *Why linear sum assignment across clusters causes an immediate -0.025 LB drop.*
+- [ADR-005: Sinkhorn-Knopp Matrix Balancing for Test-Time Class Marginal Correction](file:///home/nazar/Projects/Name-That-LLM/docs/decisions/ADR-005-sinkhorn-knopp-matrix-balancing.md)
+  - *Soft iterative matrix balancing solving class-prior mismatch for Balanced Accuracy.*
 
 ### 2. Model Cards & Registry (`docs/models/`)
 - [Base Models (Ridge & Logistic Regression)](file:///home/nazar/Projects/Name-That-LLM/docs/models/base_models.md)

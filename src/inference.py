@@ -276,6 +276,7 @@ class ModularInferencePipeline:
         self,
         test_data: Union[pd.DataFrame, Sequence[str]],
         prompt_ids: Optional[Sequence[Any]] = None,
+        balance_sinkhorn: bool = True,
     ) -> np.ndarray:
         """Predict fused probabilities strictly conserving provider probability mass."""
         if not self.is_fitted:
@@ -318,6 +319,12 @@ class ModularInferencePipeline:
                 "temperature_specialist": self.temperature_specialist,
             },
         )
+
+        # 4. Sinkhorn Matrix Balancing (for test batches >= 18)
+        if balance_sinkhorn and len(fused_probs) >= 18:
+            from src.models.ensemble.sinkhorn import SinkhornBalancer
+            balancer = SinkhornBalancer(max_iter=30, blend_weight=0.25)
+            fused_probs = balancer.balance(fused_probs)
 
         return fused_probs
 

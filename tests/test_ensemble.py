@@ -297,3 +297,17 @@ def test_optuna_tuner_from_cached_oof_files(tmp_path):
         mode="low",
     )
     assert res["best_value"] > 0.0
+
+
+def test_sinkhorn_balancer_simplex_and_convergence():
+    from src.models.ensemble.sinkhorn import SinkhornBalancer
+    rng = np.random.default_rng(42)
+    N, K = 100, 18
+    P = rng.dirichlet(np.ones(K), size=N)
+    
+    balancer = SinkhornBalancer(max_iter=30, blend_weight=0.30)
+    P_bal = balancer.balance(P)
+    
+    assert P_bal.shape == (N, K)
+    assert np.all(P_bal >= 0.0)
+    assert np.allclose(P_bal.sum(axis=1), 1.0, atol=1e-5)

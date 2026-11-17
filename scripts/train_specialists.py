@@ -34,6 +34,7 @@ def run_specialist_cv(
     train_df: pd.DataFrame,
     artifacts_dir: Path,
     n_splits: int = 5,
+    extended_df: Optional[pd.DataFrame] = None,
 ) -> Dict[str, Dict[str, float]]:
     """Execute Prompt-Disjoint CV for each provider specialist and cache artifacts."""
     oof_dir = artifacts_dir / "oof"
@@ -66,6 +67,18 @@ def run_specialist_cv(
         n_lab_samples = int(np.sum(lab_mask))
         print(f"  Lab samples: {n_lab_samples} / {n_samples} total passages")
 
+        # Pool samples for this provider
+        pool_texts = np.array([])
+        pool_models = np.array([])
+        pool_prompts = np.array([])
+        if extended_df is not None:
+            pool_sub = extended_df[extended_df["source"] == "open_pool"]
+            pool_lab_mask = pool_sub["model"].isin(target_models)
+            pool_texts = pool_sub.loc[pool_lab_mask, "text"].values
+            pool_models = pool_sub.loc[pool_lab_mask, "model"].values
+            pool_prompts = pool_sub.loc[pool_lab_mask, "prompt_id"].values
+            print(f"  Augmenting with {len(pool_texts)} clean Open Pool samples for {provider.upper()}")
+
         # Prepare OOF probability matrix for ALL train_df rows
         oof_probs = np.zeros((n_samples, n_targets), dtype=np.float64)
 
@@ -74,18 +87,27 @@ def run_specialist_cv(
         fold_scores = []
 
         for fold, (train_idx, val_idx) in enumerate(gkf.split(train_df, models, prompt_ids)):
-            # Specialist trains strictly on train_idx that belong to its lab
+            # Specialist trains strictly on train_idx that belong to its lab (+ pool)
             lab_train_idx = [i for i in train_idx if lab_mask[i]]
             lab_val_idx = [i for i in val_idx if lab_mask[i]]
 
             if len(lab_train_idx) == 0:
                 continue
 
+            tr_texts = texts[lab_train_idx]
+            tr_models = models[lab_train_idx]
+            tr_prompts = prompt_ids[lab_train_idx]
+
+            if len(pool_texts) > 0:
+                tr_texts = np.concatenate([tr_texts, pool_texts])
+                tr_models = np.concatenate([tr_models, pool_models])
+                tr_prompts = np.concatenate([tr_prompts, pool_prompts])
+
             fold_spec = spec_cls()
             fold_spec.fit(
-                X=texts[lab_train_idx],
-                y=models[lab_train_idx],
-                prompt_ids=prompt_ids[lab_train_idx],
+                X=tr_texts,
+                y=tr_models,
+                prompt_ids=tr_prompts,
             )
 
             # Predict OOF probabilities for all validation samples
@@ -135,12 +157,20 @@ def run_specialist_cv(
         oof_df.to_parquet(oof_path, index=False)
         print(f"  Cached OOF probabilities to: {oof_path} (shape: {oof_df.shape})")
 
-        # 2. Train final estimator on full lab data and serialize
+        # 2. Train final estimator on full lab data (+ pool) and serialize
         final_spec = spec_cls()
+        fit_texts = texts[lab_mask]
+        fit_models = models[lab_mask]
+        fit_prompts = prompt_ids[lab_mask]
+        if len(pool_texts) > 0:
+            fit_texts = np.concatenate([fit_texts, pool_texts])
+            fit_models = np.concatenate([fit_models, pool_models])
+            fit_prompts = np.concatenate([fit_prompts, pool_prompts])
+
         final_spec.fit(
-            X=texts[lab_mask],
-            y=models[lab_mask],
-            prompt_ids=prompt_ids[lab_mask],
+            X=fit_texts,
+            y=fit_models,
+            prompt_ids=fit_prompts,
         )
         model_save_dir = models_dir / provider
         final_spec.save(model_save_dir)
@@ -152,6 +182,7 @@ def run_specialist_cv(
 def main():
     parser = argparse.ArgumentParser(description="Train Modular Provider Specialists with Prompt-Disjoint CV.")
     parser.add_argument("--data_dir", type=str, default=None, help="Directory containing train.csv.")
+    parser.add_argument("--extended_data", type=str, default="data/processed/train_extended.parquet", help="Path to extended training parquet.")
     parser.add_argument("--artifacts_dir", type=str, default="artifacts", help="Base artifacts directory.")
     parser.add_argument("--n_splits", type=int, default=5, help="Number of GroupKFold splits.")
     args = parser.parse_args()
@@ -163,10 +194,17 @@ def main():
     train_df = load_train(data_dir)
     print(f"Total passages loaded: {len(train_df)}")
 
+    extended_df = None
+    if args.extended_data and Path(args.extended_data).is_file():
+        print(f"Loading extended dataset from: {args.extended_data}")
+        extended_df = pd.read_parquet(args.extended_data)
+        print(f"Loaded {len(extended_df)} extended samples.")
+
     metrics = run_specialist_cv(
         train_df=train_df,
         artifacts_dir=artifacts_dir,
         n_splits=args.n_splits,
+        extended_df=extended_df,
     )
 
     print("\n==================================================")
