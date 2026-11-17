@@ -1,79 +1,62 @@
-"""Generates a valid submission.parquet for Kaggle."""
+"""Generates a valid submission.parquet for Kaggle using ModularInferencePipeline."""
 
 import argparse
 from pathlib import Path
-import numpy as np
 import pandas as pd
 
-from src.labels import LABELS, ID_TO_LABEL
-from src.data import load_train, load_test, find_data_dir
-from src.features.tfidf import MultiViewTfidfExtractor
-from src.models.baselines import CalibratedLogisticClassifier, CalibratedRidgeClassifier
-from src.models.sibling import apply_sibling_style_residual
+from src.data import load_test, find_data_dir
+from src.inference import ModularInferencePipeline
 
 
-def generate_submission(data_dir: Path, output_file: Path):
-    print(f"Loading data from: {data_dir}")
-    train_df = load_train(data_dir)
+def generate_submission(
+    data_dir: Path,
+    output_path: Path,
+    artifacts_dir: Path = Path("artifacts"),
+    study_path: Path = Path("reports/optuna_study.json"),
+) -> pd.DataFrame:
+    """Run End-to-End Modular Inference on test set and write submission.parquet."""
+    print(f"Loading test data from: {data_dir}")
     test_df = load_test(data_dir)
-    print(f"Train samples: {len(train_df)}, Test samples: {len(test_df)}")
+    print(f"Test samples to predict: {len(test_df)}")
 
-    # Feature extraction
-    print("Extracting multi-view TF-IDF features...")
-    fe = MultiViewTfidfExtractor()
-    X_train = fe.fit_transform(train_df["text"].values)
-    X_test = fe.transform(test_df["text"].values)
-    y_train = train_df["target"].values
-
-    # Train classifiers
-    print("Training Calibrated Logistic Regression...")
-    clf_lr = CalibratedLogisticClassifier(C=2.0)
-    clf_lr.fit(X_train, y_train)
-    probs_lr = clf_lr.predict_proba(X_test)
-
-    print("Training Calibrated Ridge Classifier...")
-    clf_ridge = CalibratedRidgeClassifier(alpha=1.0)
-    clf_ridge.fit(X_train, y_train)
-    probs_ridge = clf_ridge.predict_proba(X_test)
-
-    # Blend
-    blend_probs = 0.5 * probs_lr + 0.5 * probs_ridge
-
-    # Apply Sibling Re-Ranking
-    print("Applying Sibling Style Re-Ranking...")
-    final_probs = apply_sibling_style_residual(
-        blend_probs,
-        train_texts=train_df["text"].values,
-        test_texts=test_df["text"].values,
-        y_train=y_train,
-        max_alpha=0.08,
+    print("Initializing ModularInferencePipeline...")
+    pipeline = ModularInferencePipeline.from_artifacts(
+        artifacts_dir=artifacts_dir,
+        study_path=study_path,
+        data_dir=data_dir,
     )
 
-    preds = np.argmax(final_probs, axis=1)
-    predicted_labels = [ID_TO_LABEL[p] for p in preds]
+    print("Running modular inference (TF-IDF + Stylometry + Ridge/Logistic + Specialists + LogSumExp)...")
+    sub_df = pipeline.predict(test_df)
 
-    # Build submission DataFrame
-    sub_df = pd.DataFrame({
-        "id": test_df["id"].values,
-        "model": predicted_labels,
-    })
-
-    output_file.parent.mkdir(parents=True, exist_ok=True)
-    sub_df.to_parquet(output_file, index=False)
-    print(f"\n🎉 Successfully created submission file: {output_file}")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    sub_df.to_parquet(output_path, index=False)
+    print(f"\n🎉 Successfully created submission file: {output_path}")
     print(f"Total rows: {len(sub_df)}")
     print("Preview:")
     print(sub_df.head(10))
+    return sub_df
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--data_dir", type=str, default=None)
-    parser.add_argument("--output", type=str, default="submission.parquet")
+    parser = argparse.ArgumentParser(description="Generate Kaggle submission.parquet using ModularInferencePipeline.")
+    parser.add_argument("--data_dir", type=str, default=None, help="Path to directory containing test.csv")
+    parser.add_argument("--output", "--output_path", dest="output_path", type=str, default="submission.parquet", help="Path to output submission.parquet")
+    parser.add_argument("--artifacts_dir", type=str, default="artifacts", help="Path to artifacts directory")
+    parser.add_argument("--study_path", type=str, default="reports/optuna_study.json", help="Path to optuna_study.json")
     args = parser.parse_args()
 
     data_dir = Path(args.data_dir) if args.data_dir else find_data_dir()
-    generate_submission(data_dir, Path(args.output))
+    output_path = Path(args.output_path)
+    artifacts_dir = Path(args.artifacts_dir)
+    study_path = Path(args.study_path)
+
+    generate_submission(
+        data_dir=data_dir,
+        output_path=output_path,
+        artifacts_dir=artifacts_dir,
+        study_path=study_path,
+    )
 
 
 if __name__ == "__main__":
