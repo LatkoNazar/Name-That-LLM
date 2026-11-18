@@ -41,3 +41,6 @@ checkpoints/
 # MLflow SQLite & databases
 *.db
 
+# Scratch exploration
+scratch/
+
