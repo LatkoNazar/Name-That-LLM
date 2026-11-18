@@ -106,7 +106,9 @@ def main():
     X_morph = extract_morphology_and_positional_anatomy(texts)
     X_dist_all = np.hstack([X_dist_base, X_morph])
 
-    hs_dict = get_or_extract_multidepth(texts, Path("artifacts/features/qwen_multidepth.npz"))
+    BB = os.environ.get("BACKBONE", "qwen")
+    hs_dict = get_or_extract_multidepth(texts, Path(f"artifacts/features/{BB}_multidepth.npz"))
+    LAYERS = sorted(int(k.split("_")[1]) for k in hs_dict)
 
     print("\n==================== LAYER-BY-LAYER GAUSS WPCA ABLATION (FOLD 0) ====================")
     layer_lps_grp = []
@@ -127,7 +129,7 @@ def main():
     lp_h_single = score_two_way_gaussian(H_concat[val_idx], None, prm_h_all, T=2.5)
 
     val_clusters_tfidf = cluster_test_prompts(texts[val_idx], cap=18, thr=0.035)
-    H_late = np.hstack([hs_dict["layer_20"][val_idx], hs_dict["layer_24"][val_idx]])
+    H_late = np.hstack([hs_dict[f"layer_{LAYERS[-1]}"][val_idx], hs_dict[f"layer_{LAYERS[-2]}"][val_idx]])
     val_clusters_emb = cluster_prompts_by_embeddings(H_late, cap=18, thr=0.58)
 
     lp_h_clust = score_two_way_gaussian(H_concat[val_idx], val_clusters_tfidf, prm_h_all, T=2.5, iters=5, repel=True)
@@ -183,7 +185,6 @@ def main():
     lp_dc_clust = np.log(np.clip(clf_dc.predict_proba(Xdc_val_clust), 1e-12, 1.0))
     lp_dc_grp = np.log(np.clip(clf_dc.predict_proba(Xdc_val_grp), 1e-12, 1.0))
 
-    import os
     TW = float(os.environ.get("TOK_W", "0.0"))
     X6 = np.nan_to_num(np.load("artifacts/features/official_6tokenizers.npz")["X_6tok"])
     def v6(idx, g): return np.hstack([X6[idx], dense_group_centre(X6[idx], g)])
@@ -364,8 +365,8 @@ def main():
         "hidden_ridge_clust": lp_rd_h_clust,
         "hidden_ridge_grouped": lp_rd_h_grp,
     })
-    run_params = {"tok_w": TW, "layers": str(LAYERS), "fold": 0}
-    for tag, P_, g_ in [("fold0/singleton", p_single, None), ("fold0/cluster_sinkhorn", p_clust_sink, val_clusters_tfidf), ("fold0/grouped_sinkhorn", p_grp_sink, val_p)]:
+    run_params = {"tok_w": TW, "layers": str(LAYERS), "backbone": BB, "fold": 0}
+    for tag, P_, g_ in [(f"fold0[{BB}]/singleton", p_single, None), (f"fold0[{BB}]/cluster_sinkhorn", p_clust_sink, val_clusters_tfidf), (f"fold0[{BB}]/grouped_sinkhorn", p_grp_sink, val_p)]:
         rep = report(tag, y_val, P_, groups=val_p, params=run_params)
         log_mlflow(tag, run_params, rep)
 

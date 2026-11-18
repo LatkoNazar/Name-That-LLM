@@ -16,6 +16,7 @@ SCRIPT_COMMANDS = {
     "tune": ("tune_ensemble.py", "Tune ensemble weights"),
     "specialists": ("train_specialists.py", "Train provider specialists"),
     "blend": ("evaluate_fold_blend.py", "Evaluate fold blend"),
+    "extract": ("extract_backbone.py", "Extract and cache multi-depth hidden states from a backbone"),
     "data": ("prepare_extended_data.py", "Prepare extended training data"),
 }
 
@@ -90,7 +91,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
-    args = build_parser().parse_args(argv)
+    args, unknown = build_parser().parse_known_args(argv)
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if args.cmd in SCRIPT_COMMANDS:
+        args.extra = raw[raw.index(args.cmd) + 1 :]
     if args.cmd in SCRIPT_COMMANDS:
         extra = [a for a in args.extra if a != "--"]
         return _run_script(SCRIPT_COMMANDS[args.cmd][0], extra, args.threads)

@@ -731,6 +731,8 @@ def extract_multidepth_hidden_states(
     layers=(2, 4, 6, 8, 12, 16, 20, 24),
     batch_size: int = 16,
     device: str = "cuda",
+    truncate_layers: int = None,
+    quant4: bool = False,
 ) -> dict:
     """Extract mean-pooled intermediate hidden states at specified transformer depths.
 
@@ -747,10 +749,25 @@ def extract_multidepth_hidden_states(
         tok.pad_token = tok.eos_token
     tok.padding_side = "right"
 
-    backbone = AutoModel.from_pretrained(
-        model_name,
-        dtype=torch.bfloat16 if torch.cuda.is_available() else torch.float32,
-    ).to(device).eval()
+    kw = {"dtype": torch.bfloat16 if torch.cuda.is_available() else torch.float32}
+    if truncate_layers is not None:
+        from transformers import AutoConfig
+
+        cfg = AutoConfig.from_pretrained(model_name)
+        cfg.num_hidden_layers = int(truncate_layers)
+        if getattr(cfg, "layer_types", None):
+            cfg.layer_types = cfg.layer_types[: int(truncate_layers)]
+        kw["config"] = cfg
+    if quant4:
+        from transformers import BitsAndBytesConfig
+
+        kw["quantization_config"] = BitsAndBytesConfig(
+            load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16
+        )
+        kw["device_map"] = {"": 0}
+        backbone = AutoModel.from_pretrained(model_name, **kw).eval()
+    else:
+        backbone = AutoModel.from_pretrained(model_name, **kw).to(device).eval()
 
     layer_buffers = {l: [] for l in layers}
 
