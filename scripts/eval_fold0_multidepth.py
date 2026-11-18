@@ -22,6 +22,7 @@ from sklearn.svm import LinearSVC
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics import balanced_accuracy_score, accuracy_score, classification_report, confusion_matrix
 
+from src.diagnostics import report, component_table, log_mlflow
 from src.labels import LABELS, LABEL_TO_ID, ID_TO_LABEL, LAB_OF, FAMILY_MEMBERS
 from src.metrics import simulate_k2_balanced_accuracy
 from src.models.ensemble.sinkhorn import SinkhornBalancer
@@ -298,6 +299,25 @@ def main():
         P_mat[:, qwen_ids] *= (new_mq / np.maximum(m_q, 1e-12))
         P_mat[:, kimi_ids] *= (new_mk / np.maximum(m_k, 1e-12))
 
+    FW = float(os.environ.get("FAM_W", "0.0"))
+    PB = float(os.environ.get("FAM_PRIOR_BOOST", "0.0"))
+    fam_of_cls = np.array([lab2i[LAB_OF[ID_TO_LABEL[i]]] for i in range(18)])
+    prm_fh = fit_two_way_gaussian(H_concat[tr_idx], ylab_tr, tr_p, n_classes=6, d_max=128)
+    lpf_h_clust = score_two_way_gaussian(H_concat[val_idx], val_clusters_tfidf, prm_fh, T=2.5, iters=5, repel=True)
+    lpf_h_grp = score_two_way_gaussian(H_concat[val_idx], val_p, prm_fh, T=2.5, iters=5, repel=True)
+    clf_f = LogisticRegression(C=0.05, max_iter=300, class_weight="balanced", random_state=42).fit(Xdc_tr, ylab_tr)
+    lpf_d_clust = np.log(np.clip(clf_f.predict_proba(Xdc_val_clust), 1e-12, 1.0))
+    lpf_d_grp = np.log(np.clip(clf_f.predict_proba(Xdc_val_grp), 1e-12, 1.0))
+    prior_f = np.bincount(ylab_tr, minlength=6) / len(ylab_tr)
+    lpf_clust = log_softmax(0.6 * lpf_h_clust + 0.4 * lpf_d_clust + PB * np.log(prior_f), axis=1)
+    lpf_grp = log_softmax(0.6 * lpf_h_grp + 0.4 * lpf_d_grp + PB * np.log(prior_f), axis=1)
+    print(f"  family judge alone: clust famBA={balanced_accuracy_score(ylab_val, lpf_clust.argmax(1))*100:.2f}% grouped famBA={balanced_accuracy_score(ylab_val, lpf_grp.argmax(1))*100:.2f}% FAM_W={FW}")
+    for P_mat, lpf in [(p_clust, lpf_clust), (p_grp, lpf_grp)]:
+        fam_mass = np.stack([P_mat[:, fam_of_cls == f].sum(1) for f in range(6)], axis=1)
+        new_mass = np.exp((1 - FW) * np.log(np.maximum(fam_mass, 1e-12)) + FW * lpf)
+        new_mass /= new_mass.sum(1, keepdims=True)
+        P_mat *= (new_mass / np.maximum(fam_mass, 1e-12))[:, fam_of_cls]
+
     balancer = SinkhornBalancer(max_iter=30, blend_weight=0.30)
     p_clust_sink = balancer.balance(p_clust)
     p_grp_sink = balancer.balance(p_grp)
@@ -325,6 +345,29 @@ def main():
     print(f"2. Fold 0 18-Class Singleton BA (k=1):                  {ba_single*100:.2f}% (Simulated Public LB k~2: {k2_single*100:.2f}%)")
     print(f"3. Fold 0 18-Class Unsupervised Prompt-Cluster BA:      {ba_clust*100:.2f}% -> With Sinkhorn: {ba_clust_sink*100:.2f}%!")
     print(f"4. Fold 0 18-Class Prompt-Centered + Gauss WPCA BA:     {ba_grp*100:.2f}% -> With Sinkhorn: {ba_grp_sink*100:.2f}%!")
+
+    component_table(y_val, {
+        "sparse_svc_singleton": lp_s,
+        "dist_lr_singleton": lp_d,
+        "hidden_wpca_singleton": lp_h_single,
+        "hidden_ridge_singleton": lp_rd_h_single,
+        "typo_bayes": ll_typo_val,
+        "tokenizers6_singleton": lp6_s,
+        "sparse_centered_clust": lp_sc_clust,
+        "sparse_centered_grouped": lp_sc_grp,
+        "dist_centered_clust": lp_dc_clust,
+        "dist_centered_grouped": lp_dc_grp,
+        "dist_gauss_clust": lp_gauss_clust,
+        "dist_gauss_grouped": lp_gauss_grp,
+        "hidden_wpca_clust": lp_h_clust,
+        "hidden_wpca_grouped": lp_h_grp,
+        "hidden_ridge_clust": lp_rd_h_clust,
+        "hidden_ridge_grouped": lp_rd_h_grp,
+    })
+    run_params = {"tok_w": TW, "layers": str(LAYERS), "fold": 0}
+    for tag, P_, g_ in [("fold0/singleton", p_single, None), ("fold0/cluster_sinkhorn", p_clust_sink, val_clusters_tfidf), ("fold0/grouped_sinkhorn", p_grp_sink, val_p)]:
+        rep = report(tag, y_val, P_, groups=val_p, params=run_params)
+        log_mlflow(tag, run_params, rep)
 
 
 if __name__ == "__main__":
