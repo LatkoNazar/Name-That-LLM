@@ -28,7 +28,7 @@ class MultiViewTfidfExtractor:
             max_features=char_max_features,
             analyzer="char",
             sublinear_tf=True,
-            lowercase=False,  # Keep case sensitive for punctuation and stylistic capitalization
+            lowercase=False,
         )
 
     def fit(self, texts: Sequence[str]) -> "MultiViewTfidfExtractor":

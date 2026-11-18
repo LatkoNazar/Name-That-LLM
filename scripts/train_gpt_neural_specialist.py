@@ -97,7 +97,6 @@ def train_fold(fold_idx, tr_df, val_df, epochs=4, lr=2.5e-5, batch_size=16, devi
         dtype=torch.bfloat16 if torch.cuda.is_available() else torch.float32,
     ).to(device)
 
-    # Balanced classes (120 samples per class)
     loss_fn = nn.CrossEntropyLoss()
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
@@ -132,7 +131,6 @@ def train_fold(fold_idx, tr_df, val_df, epochs=4, lr=2.5e-5, batch_size=16, devi
 
         avg_train_loss = total_loss / len(tr_df)
 
-        # Validation
         model.eval()
         val_preds = []
         val_trues = []
@@ -189,11 +187,8 @@ def main():
         all_val_preds.extend(best_preds)
         all_val_trues.extend(val_trues)
 
-        # First run on fold 0 or evaluate as we go
         print(f"--> Fold {fold_idx} Best Val BA: {best_ba*100:.2f}%\n")
-        # Let's break after fold 0 for quick screening if requested, but let's do all 5 if fast
         if fold_idx == 1:
-            # Let's run 2 folds first to verify speed and accuracy
             break
 
     print("\n==================== Screening Summary ====================")

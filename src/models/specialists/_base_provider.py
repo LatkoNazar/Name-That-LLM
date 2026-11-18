@@ -42,7 +42,6 @@ class BaseProviderSpecialist(BaseSpecialist):
         self.use_svd = use_svd
         self.svd_components = svd_components
 
-        # Fitted components
         self.is_fitted_: bool = False
         self.is_text_mode_: bool = False
         self.scaler_: Optional[StandardScaler] = None
@@ -116,7 +115,6 @@ class BaseProviderSpecialist(BaseSpecialist):
         else:
             y_arr = np.asarray(y)
 
-        # Check if strings
         if y_arr.dtype.kind in ("U", "S", "O"):
             model_to_idx = {m: i for i, m in enumerate(self.target_models)}
             local_y = np.array([model_to_idx.get(str(label), -1) for label in y_arr], dtype=np.int64)
@@ -128,7 +126,6 @@ class BaseProviderSpecialist(BaseSpecialist):
                 )
             return local_y
 
-        # If already integer indices
         y_int = y_arr.astype(np.int64)
         if np.all((y_int >= 0) & (y_int < len(self.target_models))):
             return y_int
@@ -205,14 +202,11 @@ class BaseProviderSpecialist(BaseSpecialist):
         full_probs = np.zeros((n_samples, n_targets), dtype=np.float64)
 
         raw_probs = self.clf_.predict_proba(X_scaled)
-        # Map clf classes to target positions
         for clf_col, class_idx in enumerate(self.clf_.classes_):
             if 0 <= class_idx < n_targets:
                 full_probs[:, class_idx] = raw_probs[:, clf_col]
 
-        # Normalize probabilities per row
         row_sums = full_probs.sum(axis=1, keepdims=True)
-        # If any row is all zeros (edge case), assign uniform prior across target models
         zero_mask = (row_sums.flatten() == 0)
         if np.any(zero_mask):
             full_probs[zero_mask] = 1.0 / n_targets

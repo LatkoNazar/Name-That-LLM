@@ -22,7 +22,6 @@ class CalibratedRidgeClassifier:
         d = self.clf.decision_function(X)
         if d.ndim == 1:
             d = np.vstack([-d, d]).T
-        # Temperature scaled softmax
         return softmax(d * 1.5, axis=1)
 
     def predict(self, X) -> np.ndarray:

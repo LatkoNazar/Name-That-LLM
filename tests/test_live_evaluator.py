@@ -7,13 +7,11 @@ from src.models.transformer.evaluator import LiveEpochEvaluator
 
 
 def test_live_epoch_evaluator_metrics():
-    # 36 samples: 2 of each of the 18 classes
     val_true = np.repeat(np.arange(18), 2)
     val_groups = np.repeat([f"p{i:03d}" for i in range(18)], 2)
 
     evaluator = LiveEpochEvaluator(val_true=val_true, val_groups=val_groups, k2_iterations=10, seed=42)
 
-    # Perfect prediction matrix
     val_probs = np.zeros((36, 18), dtype=np.float32)
     for i, t in enumerate(val_true):
         val_probs[i, t] = 1.0
@@ -25,7 +23,6 @@ def test_live_epoch_evaluator_metrics():
     assert metrics["val_balanced_accuracy"] == 1.0
     assert metrics["val_k2_balanced_accuracy"] == 1.0
 
-    # Check family accuracies exist
     assert "family_ba_claude" in metrics
     assert "family_ba_gpt" in metrics
     assert "family_ba_gemini" in metrics

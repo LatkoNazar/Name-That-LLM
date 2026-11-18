@@ -21,7 +21,6 @@ PROMPTS = [
     ("p010", "Analyze how fiscal policy interacts with monetary policy during a liquidity trap."),
 ]
 
-# Stylistic seeds by lab
 FAMILY_STYLE_SEEDS = {
     "anthropic": [
         "In examining this complex question, it is worth considering — first and foremost — the systemic principles at play.",
@@ -55,7 +54,6 @@ def generate_passage(prompt_text: str, model_name: str) -> str:
     lab = LAB_OF[model_name]
     seed_phrase = random.choice(FAMILY_STYLE_SEEDS[lab])
     
-    # Specific stylistic markers
     em_dash = " — " if (lab in ["anthropic", "openai"] and random.random() < 0.6) else ", "
     connector = random.choice(["Furthermore,", "Moreover,", "Consequently,", "Notably,", "Specifically,"])
     reflection = f"{connector} the implications extend across multiple domains, illustrating how {model_name} conceptualizes complex topics."
@@ -69,7 +67,6 @@ def main():
     dest_dir.mkdir(parents=True, exist_ok=True)
     random.seed(42)
 
-    # 1. Generate train.csv
     train_rows = []
     row_id = 0
     for pid, ptext in PROMPTS:
@@ -87,13 +84,11 @@ def main():
     train_df.to_csv(dest_dir / "train.csv", index=False)
     print(f"Generated train.csv: {len(train_df)} rows across {len(PROMPTS)} prompts.")
 
-    # 2. Generate test.csv (including exact 3 public fixture rows + unseen prompt rows)
     test_rows = [
         {"id": "00353fb1c541", "text": "In examining this question, it is worth considering — first and foremost — the systematic principles at play."},
         {"id": "005f5a9a6139", "text": "To understand this topic clearly, we can break it down into several core aspects and mechanisms."},
         {"id": "0062a53d5487", "text": "At its core, the principle functions through dynamic interactions that optimize throughput and balance."},
     ]
-    # Add 20 extra test rows with k ≈ 2 passages per prompt
     for i in range(1, 11):
         unseen_prompt = f"Unseen prompt {i} addressing novel concepts in quantum entanglement and thermodynamics."
         for j in range(2):
@@ -107,7 +102,6 @@ def main():
     test_df.to_csv(dest_dir / "test.csv", index=False)
     print(f"Generated test.csv: {len(test_df)} rows.")
 
-    # 3. Generate sample_submission.parquet
     sub_df = pd.DataFrame({
         "id": test_df["id"].values,
         "model": ["claude-sonnet-5"] * len(test_df),

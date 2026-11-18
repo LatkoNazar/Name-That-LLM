@@ -22,7 +22,6 @@ from transformers import (
 )
 from src.metrics import compute_balanced_accuracy, simulate_k2_balanced_accuracy
 
-# 18 target model classes
 TARGET_MODELS = [
     "claude-fable-5", "claude-opus-4-6", "claude-opus-4-8", "claude-opus-5", "claude-sonnet-5",
     "gemini-3.1-pro-preview", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash",
@@ -111,22 +110,18 @@ def run_training(args):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using device: {device} ({torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU'})")
 
-    # Load data
     train_path = os.path.join(args.data_dir, "train.csv")
     df = pd.read_csv(train_path, dtype={"id": str, "prompt_id": str})
     print(f"Loaded {len(df)} samples from {train_path}")
 
-    # Prepare labels
     df["label_id"] = df["model"].map(LABEL_TO_ID)
     texts = df["text"].values
     labels = df["label_id"].values
     prompt_ids = df["prompt_id"].values
 
-    # Load extended data if available
     df_pool = None
     if args.extended_data and os.path.exists(args.extended_data):
         df_ext = pd.read_parquet(args.extended_data)
-        # Filter to only open_pool samples so we don't duplicate official train
         df_pool = df_ext[df_ext["source"] == "open_pool"].copy()
         if args.max_pool_samples is not None and len(df_pool) > args.max_pool_samples:
             samples_per_class = max(1, args.max_pool_samples // len(TARGET_MODELS))
@@ -137,16 +132,13 @@ def run_training(args):
         df_pool["label_id"] = df_pool["model"].map(LABEL_TO_ID)
         print(f"Loaded {len(df_pool)} external samples from {args.extended_data}")
 
-    # Initialize tokenizer
     model_name = args.model_name
     print(f"Loading tokenizer: {model_name}")
     tokenizer = AutoTokenizer.from_pretrained(model_name)
 
-    # Output directories
     os.makedirs(args.models_dir, exist_ok=True)
     os.makedirs(args.oof_dir, exist_ok=True)
 
-    # 5-Fold Prompt-Disjoint CV
     gkf = GroupKFold(n_splits=args.n_splits)
     oof_probs = np.zeros((len(df), len(TARGET_MODELS)), dtype=np.float32)
 
@@ -157,12 +149,10 @@ def run_training(args):
 
         print(f"\n==================== FOLD {fold + 1} / {args.n_splits} ====================")
         print(f"Train samples: {len(train_idx)}, Val samples: {len(val_idx)}")
-        # Check prompt leak
         train_prompts = set(prompt_ids[train_idx])
         val_prompts = set(prompt_ids[val_idx])
         assert len(train_prompts.intersection(val_prompts)) == 0, "FATAL: Prompt leakage detected!"
 
-        # Datasets & Loaders
         if df_pool is not None:
             train_texts = np.concatenate([texts[train_idx], df_pool["text"].values])
             train_labels = np.concatenate([labels[train_idx], df_pool["label_id"].values])
@@ -177,7 +167,6 @@ def run_training(args):
         train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, drop_last=True)
         val_loader = DataLoader(val_ds, batch_size=args.batch_size * 2, shuffle=False)
 
-        # Model initialization in bfloat16 with activation checkpointing (<1 GB VRAM)
         model = AutoModelForSequenceClassification.from_pretrained(
             model_name,
             num_labels=len(TARGET_MODELS),
@@ -185,7 +174,6 @@ def run_training(args):
         ).to(device)
         model.gradient_checkpointing_enable()
 
-        # Optimizer & Scheduler
         optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay)
         total_steps = (len(train_loader) // args.grad_accum_steps) * args.epochs
         scheduler = get_cosine_schedule_with_warmup(
@@ -194,7 +182,6 @@ def run_training(args):
             num_training_steps=max(1, total_steps)
         )
 
-        # Training loop
         best_val_ba = 0.0
         best_val_probs = None
         for epoch in range(args.epochs):
@@ -208,7 +195,6 @@ def run_training(args):
             if val_ba > best_val_ba:
                 best_val_ba = val_ba
                 best_val_probs = val_probs
-                # Save best fold model
                 fold_dir = os.path.join(args.models_dir, f"fold_{fold}")
                 model.save_pretrained(fold_dir)
                 tokenizer.save_pretrained(fold_dir)
@@ -217,11 +203,9 @@ def run_training(args):
         fold_scores.append(best_val_ba)
         oof_probs[val_idx] = best_val_probs
 
-        # Free GPU memory
         del model, optimizer, scheduler
         torch.cuda.empty_cache()
 
-    # Overall OOF Evaluation
     if args.single_fold is None:
         oof_preds = [ID_TO_LABEL[i] for i in np.argmax(oof_probs, axis=1)]
         y_true = [ID_TO_LABEL[i] for i in labels]
@@ -233,7 +217,6 @@ def run_training(args):
         print(f"Simulated k~2 Balanced Accuracy:          {k2_ba:.4f}")
         print(f"Mean Fold BA:                            {np.mean(fold_scores):.4f}")
 
-        # Cache OOF parquet
         oof_df = pd.DataFrame({"id": df["id"].astype(str), "prompt_id": df["prompt_id"].astype(str)})
         for idx, m in enumerate(TARGET_MODELS):
             oof_df[m] = oof_probs[:, idx]
@@ -241,7 +224,6 @@ def run_training(args):
         oof_df.to_parquet(oof_out, index=False)
         print(f"Cached OOF probability matrix to: {oof_out}")
 
-        # Save metric report
         report = {
             "model_name": model_name,
             "overall_ba": float(overall_ba),

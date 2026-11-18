@@ -18,16 +18,13 @@ def prepare_extended(
 ):
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     
-    # 1. Load official train
     df_raw = pd.read_csv(raw_train_path, dtype={"id": str, "prompt_id": str})
     df_raw["source"] = "official_train"
     print(f"Loaded official train: {len(df_raw)} samples across {df_raw['model'].nunique()} models.")
 
-    # 2. Load open pool
     df_pool = pd.read_parquet(open_pool_path)
     print(f"Loaded open pool: {len(df_pool)} samples.")
 
-    # 3. Filter safe passages (zero prompt leakage)
     if "flag_near_train_prompt" in df_pool.columns:
         clean_mask = (df_pool["flag_near_train_prompt"] == False)
         if "flag_gemini37_routing_risk" in df_pool.columns:
@@ -37,7 +34,6 @@ def prepare_extended(
     else:
         df_clean = df_pool.copy()
 
-    # 4. Stratified subsample up to samples_per_model
     sampled_dfs = []
     for model, group in df_clean.groupby("model"):
         n_take = min(len(group), samples_per_model)
@@ -46,7 +42,6 @@ def prepare_extended(
     df_pool_sampled = pd.concat(sampled_dfs, ignore_index=True)
     df_pool_sampled["source"] = "open_pool"
     
-    # Standardize columns: id, prompt_id, text, model, source
     cols_to_keep = ["id", "text", "model", "source"]
     if "prompt_group" in df_pool_sampled.columns:
         df_pool_sampled["prompt_id"] = "pool_" + df_pool_sampled["prompt_group"].astype(str)

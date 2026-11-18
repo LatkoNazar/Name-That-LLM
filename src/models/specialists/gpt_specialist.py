@@ -133,7 +133,6 @@ class GPTSpecialist(BaseProviderSpecialist):
         self.classes_ = np.arange(len(self.target_models))
 
         if not self._is_text_input(X):
-            # Fallback for purely numeric feature matrix inputs (e.g. from tests)
             return super().fit(X, y, **kwargs)
 
         self.is_text_mode_ = True
@@ -145,12 +144,10 @@ class GPTSpecialist(BaseProviderSpecialist):
         texts_seq = [str(t) for t in texts]
         enc = self._get_encoder()
 
-        # 1. Stylometrics
         S = self._extract_forensics(texts_seq)
         self.scaler_ = StandardScaler()
         S_scaled = self.scaler_.fit_transform(S)
 
-        # 2. Tiktoken subwords
         def tok_join(t):
             return " ".join([str(x) for x in enc.encode(t)])
 
@@ -158,18 +155,15 @@ class GPTSpecialist(BaseProviderSpecialist):
         self.vec_tok_ = TfidfVectorizer(ngram_range=(1, 3), max_features=12000, sublinear_tf=True)
         X_tok = self.vec_tok_.fit_transform(tok_texts)
 
-        # 3. Masked Syntax n-grams
         masked_texts = [self._apply_mask(t) for t in texts_seq]
         self.vec_masked_ = TfidfVectorizer(ngram_range=(1, 3), min_df=2, max_features=8000, sublinear_tf=True)
         X_masked = self.vec_masked_.fit_transform(masked_texts)
 
-        # 4. Character n-grams
         self.vec_char_ = TfidfVectorizer(ngram_range=(3, 5), analyzer="char", min_df=2, max_features=15000, sublinear_tf=True)
         X_char = self.vec_char_.fit_transform(texts_seq)
 
         X_all = sp.hstack([sp.csr_matrix(S_scaled), X_tok, X_masked, X_char]).tocsr()
 
-        # Train Calibrated Logistic Regression
         self.clf_ = LogisticRegression(
             C=self.C,
             max_iter=self.max_iter,
@@ -179,7 +173,6 @@ class GPTSpecialist(BaseProviderSpecialist):
         )
         self.clf_.fit(X_all, local_y)
 
-        # Train Calibrated Ridge
         self.ridge_clf_ = RidgeClassifier(alpha=1.5, class_weight="balanced", random_state=self.random_state)
         self.ridge_clf_.fit(X_all, local_y)
 
@@ -192,7 +185,6 @@ class GPTSpecialist(BaseProviderSpecialist):
             raise RuntimeError("GPTSpecialist must be fitted before predict_proba.")
 
         if not self._is_text_input(X):
-            # Purely numeric input
             return super().predict_proba(X, **kwargs)
 
         if isinstance(X, pd.DataFrame):
@@ -203,38 +195,31 @@ class GPTSpecialist(BaseProviderSpecialist):
         texts_seq = [str(t) for t in texts]
         enc = self._get_encoder()
 
-        # 1. Stylometrics
         S = self._extract_forensics(texts_seq)
         S_scaled = self.scaler_.transform(S)
 
-        # 2. Tiktoken subwords
         def tok_join(t):
             return " ".join([str(x) for x in enc.encode(t)])
 
         tok_texts = [tok_join(t) for t in texts_seq]
         X_tok = self.vec_tok_.transform(tok_texts)
 
-        # 3. Masked Syntax n-grams
         masked_texts = [self._apply_mask(t) for t in texts_seq]
         X_masked = self.vec_masked_.transform(masked_texts)
 
-        # 4. Character n-grams
         X_char = self.vec_char_.transform(texts_seq)
 
         X_all = sp.hstack([sp.csr_matrix(S_scaled), X_tok, X_masked, X_char]).tocsr()
 
         p_lr = self.clf_.predict_proba(X_all)
 
-        # Ridge calibration
         d_rd = self.ridge_clf_.decision_function(X_all)
         exp_rd = np.exp(d_rd - np.max(d_rd, axis=1, keepdims=True))
         p_rd = exp_rd / np.sum(exp_rd, axis=1, keepdims=True)
 
         p_fused = 0.65 * p_lr + 0.35 * p_rd
-        # Normalize
         p_fused = p_fused / np.sum(p_fused, axis=1, keepdims=True)
 
-        # If clf_ classes did not cover all target models in small test batch
         full_probs = np.zeros((len(texts_seq), len(self.target_models)), dtype=np.float32)
         for i, c in enumerate(self.clf_.classes_):
             full_probs[:, c] = p_fused[:, i]

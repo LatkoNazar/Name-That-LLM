@@ -6,7 +6,6 @@ import re
 from typing import Sequence
 import numpy as np
 
-# Key punctuation and structural markers (42 unique markers)
 MARKERS = [
     ',', '.', ';', ':', '!', '?', '—', '–', '-', '’', '‘', '“', '”', '"', "'",
     '(', ')', '[', ']', '{', '}', '*', '`', '•', '…', '/', '\\', '\t',
@@ -14,7 +13,6 @@ MARKERS = [
     'Moreover,', 'First,', 'Finally,', ' - ', ': ', ' ; ', '  '
 ]
 
-# Discriminating functional words (70 words)
 FUNCTION_WORDS = [
     'the', 'and', 'but', 'that', 'which', 'with', 'into', 'from', 'for', 'you',
     'your', 'our', 'we', 'I', 'it', 'its', 'they', 'their', 'there', 'this',
@@ -116,7 +114,6 @@ def extract_single_text_features(text: str) -> np.ndarray:
     lex_div = lexical_diversity(t)
     syn_comp = syntactic_complexity(t)
 
-    # Base stylometric signals (17 features)
     base = [
         np.log1p(num_words),
         np.log1p(num_chars),
@@ -128,19 +125,17 @@ def extract_single_text_features(text: str) -> np.ndarray:
         float(np.mean(sent_lens)),
         float(np.std(sent_lens)),
         float(np.max(sent_lens)),
-        float(np.mean(word_lens >= 8)),  # Long words fraction
+        float(np.mean(word_lens >= 8)),
         sum(c.isupper() for c in t) / num_chars,
         sum(c.isdigit() for c in t) / num_chars,
-        sum(ord(c) > 127 for c in t) / num_chars,  # Non-ASCII / Unicode ratio
+        sum(ord(c) > 127 for c in t) / num_chars,
         sum(c.isspace() for c in t) / num_chars,
-        t.count('—') / num_words,  # Specific em dash rate
-        syn_comp["subordination_rate"],  # Syntactic subordination rate
+        t.count('—') / num_words,
+        syn_comp["subordination_rate"],
     ]
 
-    # Marker punctuation frequencies (42 features)
     base += [min(t.count(m) / num_words, 3.0) for m in MARKERS]
 
-    # Functional word frequencies (70 features)
     word_counts = Counter(lower_words)
     base += [word_counts.get(w, 0) / num_words for w in FUNCTION_WORDS]
 

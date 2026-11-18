@@ -33,22 +33,17 @@ def mock_oof_data():
     n_samples = 60
     n_classes = len(LABELS)
 
-    # 1. Base model 1: Logistic Regression probabilities
     logits_lr = rng.randn(n_samples, n_classes)
     probs_lr = np.exp(logits_lr) / np.exp(logits_lr).sum(axis=1, keepdims=True)
 
-    # 2. Base model 2: Ridge probabilities
     logits_ridge = rng.randn(n_samples, n_classes)
     probs_ridge = np.exp(logits_ridge) / np.exp(logits_ridge).sum(axis=1, keepdims=True)
 
-    # Target ground truth classes and prompt IDs
     y_true = rng.choice(LABELS, size=n_samples)
     y_true_indices = np.array([LABEL_TO_ID[m] for m in y_true])
-    # String prompt IDs with leading zeros
     prompt_ids = np.array([f"prompt_{i // 3:04d}" for i in range(n_samples)])
     sample_ids = np.array([f"{i:06d}" for i in range(n_samples)])
 
-    # Specialist probabilities for the 4 modular providers
     specialists = {}
     for provider, members in [
         ("claude", FAMILY_MEMBERS["anthropic"]),
@@ -89,14 +84,11 @@ def test_logsumexp_combiner_exact_probability_conservation(mock_oof_data):
         temperatures=temperatures,
     )
 
-    # Check shape
     assert P_fused.shape == P_global.shape
 
-    # 1. Total row probability must strictly sum to 1.0
     row_sums = P_fused.sum(axis=1)
     np.testing.assert_allclose(row_sums, 1.0, atol=1e-6, err_msg="Fused probabilities do not sum to 1.0")
 
-    # 2. Probability conservation for each provider
     provider_to_family = {
         "claude": "anthropic",
         "gpt": "openai",
@@ -118,7 +110,6 @@ def test_logsumexp_combiner_exact_probability_conservation(mock_oof_data):
             err_msg=f"Mass conservation violated for provider {provider}!",
         )
 
-    # 3. Models without specialists (kimi, qwen) must remain unchanged
     non_spec_models = FAMILY_MEMBERS["moonshot"] + FAMILY_MEMBERS["qwen"]
     non_spec_cols = [LABEL_TO_ID[m] for m in non_spec_models]
     np.testing.assert_allclose(
@@ -159,10 +150,8 @@ def test_logsumexp_combiner_zero_mass_edge_case():
     n_classes = len(LABELS)
     P_global = np.ones((n_samples, n_classes)) / n_classes
 
-    # Force OpenAI mass to 0 for row 0
     gpt_cols = [LABEL_TO_ID[m] for m in FAMILY_MEMBERS["openai"]]
     P_global[0, gpt_cols] = 0.0
-    # Re-normalize row 0
     P_global[0] /= P_global[0].sum()
 
     specialists = {
@@ -181,7 +170,6 @@ def test_optuna_tuner_search_modes(mock_oof_data, tmp_path):
     """Verify Optuna tuner supports low (25), medium (75), high (200) modes."""
     tuner = OptunaEnsembleTuner(artifacts_dir=tmp_path / "artifacts")
 
-    # Check trial budgets
     assert tuner.get_trials_for_mode("low") == 25
     assert tuner.get_trials_for_mode("medium") == 75
     assert tuner.get_trials_for_mode("high") == 200
@@ -217,14 +205,12 @@ def test_optuna_tuner_optimization_and_persistence(mock_oof_data, tmp_path):
         mode="low",
     )
 
-    # 1. Verify study results structure
     assert "best_params" in study_results
     assert "best_value" in study_results
     assert "metrics" in study_results
     assert "score_progression" in study_results
     assert len(study_results["score_progression"]) == 25
 
-    # 2. Check report file was generated
     assert report_file.is_file()
     with open(report_file, "r") as f:
         saved_data = json.load(f)
@@ -232,7 +218,6 @@ def test_optuna_tuner_optimization_and_persistence(mock_oof_data, tmp_path):
     assert "best_params" in saved_data
     assert "weights" in saved_data
 
-    # 3. Check reproducibility (TPESampler seed=42)
     study_results_2 = tuner.tune(
         base_probs=base_probs,
         specialist_probs=specialist_probs,
@@ -254,7 +239,6 @@ def test_optuna_tuner_from_cached_oof_files(tmp_path):
     prompt_ids = [f"p_{i // 2:03d}" for i in range(n_samples)]
     y_labels = rng.choice(LABELS, size=n_samples)
 
-    # Create dummy base OOFs
     for base_name in ["ridge", "logistic"]:
         mat = rng.dirichlet(np.ones(len(LABELS)), size=n_samples)
         df_base = pd.DataFrame(mat, columns=LABELS)
@@ -263,7 +247,6 @@ def test_optuna_tuner_from_cached_oof_files(tmp_path):
         df_base["target"] = y_labels
         df_base.to_parquet(oof_dir / f"{base_name}_oof.parquet", index=False)
 
-    # Create dummy specialist OOFs
     for provider, members in [
         ("claude", FAMILY_MEMBERS["anthropic"]),
         ("gpt", FAMILY_MEMBERS["openai"]),
@@ -281,7 +264,6 @@ def test_optuna_tuner_from_cached_oof_files(tmp_path):
         report_path=tmp_path / "reports" / "optuna_study.json",
     )
 
-    # Load cached OOF and tune
     base_dict, spec_dict, y_true, groups, df_meta = tuner.load_cached_oofs(oof_dir)
     assert len(base_dict) == 2
     assert len(spec_dict) == 4

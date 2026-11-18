@@ -88,7 +88,6 @@ class PromptCenteringTransformer(BaseEstimator, TransformerMixin):
         If prompt_ids is provided as an array/series/list, uses exact group mean subtraction.
         If prompt_ids is a float or None, uses cosine similarity graph clustering.
         """
-        # Support positional transform(X, 0.85)
         if isinstance(prompt_ids, (float, int)):
             pairwise_similarity_threshold = float(prompt_ids)
             prompt_ids = None
@@ -102,7 +101,6 @@ class PromptCenteringTransformer(BaseEstimator, TransformerMixin):
                 p_ids = np.asarray(prompt_ids, dtype=object)
             return self._center_by_groups(X_arr, p_ids)
 
-        # Unsupervised test-time clustering via pairwise cosine similarity
         n_samples = len(X_arr)
         if n_samples <= 1:
             return X_arr.copy()

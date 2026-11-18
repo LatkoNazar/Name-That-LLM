@@ -23,7 +23,7 @@ LABELS: List[str] = sorted([
     "qwen3.8-max",
 ])
 
-NUM_CLASSES: int = len(LABELS)  # 18
+NUM_CLASSES: int = len(LABELS)
 
 LABEL_TO_ID: Dict[str, int] = {label: i for i, label in enumerate(LABELS)}
 ID_TO_LABEL: Dict[int, str] = {i: label for i, label in enumerate(LABELS)}

@@ -36,7 +36,6 @@ DEFAULT_SPECIALIST_CLASSES = {
     "glm": GLMSpecialist,
 }
 
-# Optimal tuned parameters from Optuna study (reports/optuna_study.json)
 DEFAULT_PARAMS = {
     "ridge_weight": 0.289264,
     "logistic_weight": 0.710736,
@@ -71,7 +70,6 @@ class ModularInferencePipeline:
         self.artifacts_dir = Path(artifacts_dir) if artifacts_dir is not None else Path("artifacts")
         self.study_path = Path(study_path) if study_path is not None else Path("reports/optuna_study.json")
 
-        # Load weights and temperatures (from study_path or defaults)
         params = self._load_params(self.study_path)
         self.ridge_weight = ridge_weight if ridge_weight is not None else params["ridge_weight"]
         self.logistic_weight = logistic_weight if logistic_weight is not None else params["logistic_weight"]
@@ -81,13 +79,11 @@ class ModularInferencePipeline:
         )
         self.alpha_dict = alpha_dict if alpha_dict is not None else params["alpha"]
 
-        # Models & feature extractors
         self.tfidf = tfidf
         self.ridge = ridge
         self.logistic = logistic
         self.specialists = specialists or {}
 
-        # LogSumExp Combiner
         self.combiner = LogSumExpCombiner(
             default_alpha=0.10,
             default_temp_global=self.temperature_global,
@@ -148,7 +144,6 @@ class ModularInferencePipeline:
         if not models_dir.is_dir():
             return False
 
-        # 1. Load Base Models
         base_models_file = models_dir / "base_models.joblib"
         if not base_models_file.is_file():
             return False
@@ -162,7 +157,6 @@ class ModularInferencePipeline:
             print(f"Warning: Failed loading base models from {base_models_file}: {e}")
             return False
 
-        # 2. Load Provider Specialists
         loaded_specialists = {}
         for provider, spec_cls in DEFAULT_SPECIALIST_CLASSES.items():
             spec_dir = models_dir / provider
@@ -186,7 +180,6 @@ class ModularInferencePipeline:
         models_dir = base_dir / "models"
         models_dir.mkdir(parents=True, exist_ok=True)
 
-        # 1. Save base models
         base_artifacts = {
             "tfidf": self.tfidf,
             "ridge": self.ridge,
@@ -194,7 +187,6 @@ class ModularInferencePipeline:
         }
         joblib.dump(base_artifacts, models_dir / "base_models.joblib")
 
-        # 2. Save specialists
         for provider, spec in self.specialists.items():
             spec_save_dir = models_dir / provider
             spec.save(spec_save_dir)
@@ -219,19 +211,15 @@ class ModularInferencePipeline:
 
         prompt_ids = train_df["prompt_id"].astype(str).values if "prompt_id" in train_df.columns else None
 
-        # 1. Fit Multi-View TF-IDF
         self.tfidf = MultiViewTfidfExtractor()
         X_tfidf = self.tfidf.fit_transform(texts)
 
-        # 2. Fit Calibrated Logistic Regression
         self.logistic = CalibratedLogisticClassifier(C=2.0)
         self.logistic.fit(X_tfidf, y_ids)
 
-        # 3. Fit Calibrated Ridge Classifier
         self.ridge = CalibratedRidgeClassifier(alpha=1.0)
         self.ridge.fit(X_tfidf, y_ids)
 
-        # 4. Fit Provider Specialists on respective lab cohorts
         self.specialists = {}
         for provider, spec_cls in DEFAULT_SPECIALIST_CLASSES.items():
             spec = spec_cls()
@@ -261,12 +249,10 @@ class ModularInferencePipeline:
         if pipeline.load_artifacts(artifacts_dir):
             return pipeline
 
-        # Also check root workspace artifacts if in worktree
         root_artifacts = Path("/home/nazar/Projects/Name-That-LLM/artifacts")
         if root_artifacts.is_dir() and pipeline.load_artifacts(root_artifacts):
             return pipeline
 
-        # Artifacts missing or incomplete: fit fallback on training data
         folder = Path(data_dir) if data_dir is not None else find_data_dir()
         train_df = load_train(folder)
         pipeline.fit(train_df, artifacts_dir_to_save=artifacts_dir)
@@ -282,7 +268,6 @@ class ModularInferencePipeline:
         if not self.is_fitted:
             raise RuntimeError("Pipeline must be fitted or loaded before calling predict_proba.")
 
-        # Extract texts and optional prompt IDs
         if isinstance(test_data, pd.DataFrame):
             texts = [normalize_text(t) for t in test_data["text"].values]
             if prompt_ids is None and "prompt_id" in test_data.columns:
@@ -292,17 +277,14 @@ class ModularInferencePipeline:
 
         texts_arr = np.asarray(texts, dtype=object)
 
-        # 1. Extract TF-IDF features and base probabilities
         X_tfidf = self.tfidf.transform(texts_arr)
         P_ridge = self.ridge.predict_proba(X_tfidf)
         P_logistic = self.logistic.predict_proba(X_tfidf)
 
-        # 2. Extract Provider Specialist probabilities
         specialist_probs = {}
         for provider, spec in self.specialists.items():
             specialist_probs[provider] = spec.predict_proba(texts_arr, prompt_ids=prompt_ids)
 
-        # 3. Fuse via LogSumExpCombiner preserving provider probability mass
         fused_probs = self.combiner.fuse(
             base_probs={
                 "ridge": P_ridge,
@@ -320,7 +302,6 @@ class ModularInferencePipeline:
             },
         )
 
-        # 4. Sinkhorn Matrix Balancing (for test batches >= 18)
         if balance_sinkhorn and len(fused_probs) >= 18:
             from src.models.ensemble.sinkhorn import SinkhornBalancer
             balancer = SinkhornBalancer(max_iter=30, blend_weight=0.25)
@@ -347,6 +328,5 @@ class ModularInferencePipeline:
             "id": sample_ids,
             "model": pred_labels,
         })
-        # Strictly guarantee string dtype for id column
         sub_df["id"] = sub_df["id"].astype(str)
         return sub_df

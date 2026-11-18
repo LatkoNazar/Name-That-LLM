@@ -31,11 +31,9 @@ def ensure_cached_oofs(
     oof_dir.mkdir(parents=True, exist_ok=True)
     n_samples = len(train_df)
 
-    # 1. Base models: ridge and logistic
     base_files = [oof_dir / "ridge_oof.parquet", oof_dir / "logistic_oof.parquet"]
     base_missing = any(not f.is_file() for f in base_files)
     if not base_missing:
-        # Check row count match
         base_missing = any(len(pd.read_parquet(f)) != n_samples for f in base_files)
 
     if base_missing:
@@ -68,7 +66,6 @@ def ensure_cached_oofs(
 
             print(f"  Fold {fold + 1}/{n_splits} base models evaluated.")
 
-        # Cache logistic OOF
         df_lr = pd.DataFrame(oof_probs_lr, columns=LABELS)
         df_lr["id"] = sample_ids
         df_lr["prompt_id"] = groups
@@ -76,7 +73,6 @@ def ensure_cached_oofs(
         df_lr.to_parquet(oof_dir / "logistic_oof.parquet", index=False)
         print(f"  Cached: {oof_dir / 'logistic_oof.parquet'}")
 
-        # Cache ridge OOF
         df_ridge = pd.DataFrame(oof_probs_ridge, columns=LABELS)
         df_ridge["id"] = sample_ids
         df_ridge["prompt_id"] = groups
@@ -84,7 +80,6 @@ def ensure_cached_oofs(
         df_ridge.to_parquet(oof_dir / "ridge_oof.parquet", index=False)
         print(f"  Cached: {oof_dir / 'ridge_oof.parquet'}")
 
-    # 2. Provider specialist models
     specialist_files = ["claude_oof.parquet", "gpt_oof.parquet", "gemini_oof.parquet", "glm_oof.parquet"]
     spec_missing = any(not (oof_dir / f).is_file() for f in specialist_files)
     if not spec_missing:
@@ -154,10 +149,8 @@ def main():
     train_df = load_train(data_dir)
     print(f"Total passages loaded: {len(train_df)}")
 
-    # Ensure OOF artifacts are present
     ensure_cached_oofs(train_df, artifacts_dir=artifacts_dir)
 
-    # Initialize tuner and load cached OOFs
     tuner = OptunaEnsembleTuner(
         artifacts_dir=artifacts_dir,
         report_path=report_path,

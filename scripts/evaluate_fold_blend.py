@@ -43,7 +43,6 @@ def evaluate_transformer(
     tokenizer = AutoTokenizer.from_pretrained(tokenizer_name)
     collator = create_dynamic_collator(pad_token_id=tokenizer.pad_token_id, max_length=256)
 
-    # Pre-tokenize
     tr_enc = tokenizer(train_texts, truncation=True, max_length=256)
     val_enc = tokenizer(val_texts, truncation=True, max_length=256)
 
@@ -66,7 +65,6 @@ def evaluate_transformer(
         dtype=torch.bfloat16,
     ).to(device)
 
-    # Load weights
     print(f"Loading weights from: {model_path}")
     state_dict = torch.load(model_path, map_location=device, weights_only=True)
     model.load_state_dict(state_dict)
@@ -102,7 +100,6 @@ def main():
     print(f"  Device: {device}")
     print(f"==================================================================")
 
-    # 1. Load Data
     train_path = "data/raw/train.csv"
     df = pd.read_csv(train_path, dtype={"id": str, "prompt_id": str})
     df["label_id"] = df["model"].map(LABEL_TO_ID)
@@ -124,7 +121,6 @@ def main():
     print(f"  Train: {len(tr_df)} samples across {tr_df['prompt_id'].nunique()} prompts")
     print(f"  Val:   {len(val_df)} samples across {val_df['prompt_id'].nunique()} prompts (zero leakage)")
 
-    # 2. Extract Multi-View TF-IDF Features
     print(f"\n--- Extracting Multi-View TF-IDF + Stylometry ---")
     t0 = time.time()
     fe = MultiViewTfidfExtractor()
@@ -132,7 +128,6 @@ def main():
     X_val = fe.transform(val_df["text"].values)
     print(f"Feature matrix shape: {X_train.shape} in {time.time() - t0:.2f}s")
 
-    # 3. Train Base Linear Models
     print(f"\n--- Training Calibrated Ridge & Logistic ---")
     clf_ridge = CalibratedRidgeClassifier(alpha=1.0)
     clf_ridge.fit(X_train, y_train_str)
@@ -144,7 +139,6 @@ def main():
     lr_tr_probs = clf_lr.predict_proba(X_train)
     lr_val_probs = clf_lr.predict_proba(X_val)
 
-    # 4. Train Provider Specialists
     print(f"\n--- Training Provider Specialists (Claude, GPT, Gemini, GLM) ---")
     spec_classes = {
         "claude": ClaudeSpecialist,
@@ -169,7 +163,6 @@ def main():
         spec_tr_probs[name] = spec.predict_proba(tr_df["text"].values)
         spec_val_probs[name] = spec.predict_proba(val_df["text"].values)
 
-    # 5. Evaluate Trained DeBERTa-v3 Checkpoint
     deberta_weights = "artifacts/models/transformer/microsoft_deberta_v3_small_fold_0.pt"
     if os.path.exists(deberta_weights):
         deb_tr_probs, deb_val_probs = evaluate_transformer(
@@ -184,7 +177,6 @@ def main():
         deb_tr_probs = np.ones((len(tr_df), len(LABELS))) / len(LABELS)
         deb_val_probs = np.ones((len(val_df), len(LABELS))) / len(LABELS)
 
-    # 6. Evaluate Individual Models
     def eval_probs(tr_p, val_p):
         tr_pred = [ID_TO_LABEL[i] for i in np.argmax(tr_p, axis=1)]
         val_pred = [ID_TO_LABEL[i] for i in np.argmax(val_p, axis=1)]
@@ -198,20 +190,16 @@ def main():
     models_eval["Logistic Regression"] = eval_probs(lr_tr_probs, lr_val_probs)
     models_eval["DeBERTa-v3-small (Hierarchical)"] = eval_probs(deb_tr_probs, deb_val_probs)
 
-    # Linear Base Blend (Ridge + Logistic + DeBERTa)
-    # Using balanced weights: Logistic 0.55, DeBERTa 0.30, Ridge 0.15
     w_lr, w_deb, w_ridge = 0.55, 0.30, 0.15
     base_tr_probs = w_lr * lr_tr_probs + w_deb * deb_tr_probs + w_ridge * ridge_tr_probs
     base_val_probs = w_lr * lr_val_probs + w_deb * deb_val_probs + w_ridge * ridge_val_probs
     models_eval["Base Blend (LR+Deb+Ridge)"] = eval_probs(base_tr_probs, base_val_probs)
 
-    # 7. LogSumExp Fusion with Specialists
     combiner = LogSumExpCombiner(default_alpha=0.15)
     fused_tr_probs = combiner.predict_proba(base_tr_probs, spec_tr_probs, alpha_dict=0.15)
     fused_val_probs = combiner.predict_proba(base_val_probs, spec_val_probs, alpha_dict=0.15)
     models_eval["Full Ensemble (Base Blend + Specialists)"] = eval_probs(fused_tr_probs, fused_val_probs)
 
-    # 8. Print Results Table
     print("\n" + "=" * 80)
     print(f"  FOLD 0 MODEL & ENSEMBLE PERFORMANCE SCOREBOARD")
     print("=" * 80)
@@ -223,7 +211,6 @@ def main():
         print(f"{name:<42} | {tr_ba*100:6.2f}%    | {val_ba*100:6.2f}%    | {k2_ba*100:6.2f}%     | {gap*100:+5.1f}%{star}")
     print("=" * 80)
 
-    # Family accuracy for Full Ensemble
     fused_val_pred = [ID_TO_LABEL[i] for i in np.argmax(fused_val_probs, axis=1)]
     print("\nProvider Family Accuracies (Full Ensemble on Val):")
     for fam_name, members in FAMILY_MEMBERS.items():

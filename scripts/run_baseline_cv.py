@@ -33,17 +33,14 @@ def run_cv(data_dir: Path, use_sibling_style: bool = True):
         tr_texts, val_texts = texts[train_idx], texts[val_idx]
         y_tr, y_val = y[train_idx], y[val_idx]
 
-        # Multi-view TF-IDF extraction
         fe = MultiViewTfidfExtractor()
         X_tr = fe.fit_transform(tr_texts)
         X_val = fe.transform(val_texts)
 
-        # 1. Logistic Regression
         clf_lr = CalibratedLogisticClassifier(C=2.0)
         clf_lr.fit(X_tr, y_tr)
         oof_probs_lr[val_idx] = clf_lr.predict_proba(X_val)
 
-        # 2. Ridge Classifier
         clf_ridge = CalibratedRidgeClassifier(alpha=1.0)
         clf_ridge.fit(X_tr, y_tr)
         oof_probs_ridge[val_idx] = clf_ridge.predict_proba(X_val)
@@ -53,7 +50,6 @@ def run_cv(data_dir: Path, use_sibling_style: bool = True):
 
     print("\n=== Overall OOF Evaluation Suite ===")
     
-    # Evaluate Multi-View Logistic Regression
     metrics_lr = evaluate_predictions(y, oof_probs_lr, groups)
     print(f"\n[Multi-View TF-IDF + Logistic Regression]")
     print(f"  Balanced Accuracy (Macro Recall): {metrics_lr['balanced_accuracy']:.4f}")
@@ -61,7 +57,6 @@ def run_cv(data_dir: Path, use_sibling_style: bool = True):
     if "realistic_k2_ba" in metrics_lr:
         print(f"  Realistic Hidden-Test (k≈2) BA:   {metrics_lr['realistic_k2_ba']:.4f}")
 
-    # Evaluate Ridge
     metrics_ridge = evaluate_predictions(y, oof_probs_ridge, groups)
     print(f"\n[Multi-View TF-IDF + Calibrated Ridge]")
     print(f"  Balanced Accuracy (Macro Recall): {metrics_ridge['balanced_accuracy']:.4f}")
@@ -69,7 +64,6 @@ def run_cv(data_dir: Path, use_sibling_style: bool = True):
     if "realistic_k2_ba" in metrics_ridge:
         print(f"  Realistic Hidden-Test (k≈2) BA:   {metrics_ridge['realistic_k2_ba']:.4f}")
 
-    # Blend + Sibling Style Re-Ranking
     blend_probs = 0.5 * oof_probs_lr + 0.5 * oof_probs_ridge
     if use_sibling_style:
         refined_probs = apply_sibling_style_residual(

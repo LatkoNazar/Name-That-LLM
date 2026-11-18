@@ -136,7 +136,6 @@ def test_specialist_within_family_improvement(synthetic_train_df):
         preds = specialist.predict(df_sub["text"].values)
         local_ba = compute_balanced_accuracy(y_true, preds)
 
-        # Improvement over chance should be substantial (>= +2% over chance)
         assert local_ba >= chance_ba + 0.02, (
             f"{provider} local BA {local_ba:.4f} did not beat chance {chance_ba:.4f} by +2%"
         )
@@ -153,7 +152,7 @@ def test_train_specialists_oof_caching(tmp_path, synthetic_train_df):
     metrics = run_specialist_cv(
         train_df=synthetic_train_df,
         artifacts_dir=artifacts_dir,
-        n_splits=3,  # fast 3 splits for testing
+        n_splits=3,
     )
 
     assert len(metrics) == 4
@@ -161,7 +160,6 @@ def test_train_specialists_oof_caching(tmp_path, synthetic_train_df):
         assert provider in metrics
         assert metrics[provider]["balanced_accuracy"] > 1.0 / len(target_models)
 
-        # Check OOF parquet file
         oof_path = oof_dir / f"{provider}_oof.parquet"
         assert oof_path.is_file(), f"Missing OOF file {oof_path}"
 
@@ -170,7 +168,6 @@ def test_train_specialists_oof_caching(tmp_path, synthetic_train_df):
         assert "id" in df_oof.columns
         assert df_oof["id"].dtype == object or pd.api.types.is_string_dtype(df_oof["id"])
 
-        # Check leading zeros are preserved (e.g. '000001')
         first_id = str(df_oof["id"].iloc[0])
         assert first_id == str(synthetic_train_df["id"].iloc[0])
 
@@ -181,7 +178,6 @@ def test_train_specialists_oof_caching(tmp_path, synthetic_train_df):
         assert prob_mat.shape == (len(synthetic_train_df), len(target_models))
         np.testing.assert_allclose(prob_mat.sum(axis=1), 1.0, atol=1e-4)
 
-        # Check model artifact saved
         model_save_dir = models_dir / provider
         assert (model_save_dir / "meta.json").is_file()
         assert (model_save_dir / "model.joblib").is_file()

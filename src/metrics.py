@@ -48,7 +48,6 @@ def simulate_k2_balanced_accuracy(
             if len(g_indices) <= 2:
                 selected_indices.extend(g_indices)
             else:
-                # Randomly sample k=2 passages per prompt
                 sampled = rng.choice(g_indices, size=2, replace=False)
                 selected_indices.extend(sampled)
         

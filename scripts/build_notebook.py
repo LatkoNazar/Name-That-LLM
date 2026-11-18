@@ -330,7 +330,6 @@ notebook = {
     "nbformat_minor": 4
 }
 
-# Output to notebooks/02_kaggle_submission.ipynb
 out_file = Path("notebooks/02_kaggle_submission.ipynb")
 out_file.write_text(json.dumps(notebook, indent=2), encoding="utf-8")
 print(f"Wrote notebook to {out_file}")

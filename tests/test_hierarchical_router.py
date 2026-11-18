@@ -11,7 +11,6 @@ from src.models.hierarchical_router import HierarchicalTokenizerRouter
 
 @pytest.fixture
 def sample_dataset():
-    # Construct a minimal balanced dataset with 2 samples per model
     texts = []
     models = []
     prompts = []
@@ -28,7 +27,6 @@ def test_native_tokenizer_extractor(sample_dataset):
     X = extractor.fit_transform(sample_dataset["text"].iloc[:20].values)
     assert X.shape[0] == 20
     assert X.shape[1] > 0
-    # Transform unseen
     X_val = extractor.transform(["Another passage testing tokenization."])
     assert X_val.shape[0] == 1
     assert X_val.shape[1] == X.shape[1]

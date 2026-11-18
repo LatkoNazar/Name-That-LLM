@@ -31,10 +31,9 @@ def apply_sibling_style_residual(
     X_train_style = extract_stylometry_matrix(train_texts)
     X_test_style = extract_stylometry_matrix(test_texts)
 
-    # Process each multi-model family
     for family, members in FAMILY_MEMBERS.items():
         if len(members) <= 1:
-            continue  # Qwen and Moonshot only have 1 model, no sibling ambiguity
+            continue
 
         member_indices = [LABELS.index(m) for m in members]
         train_mask = np.isin(y_train, member_indices)
@@ -42,32 +41,24 @@ def apply_sibling_style_residual(
         if sum(train_mask) < len(members) * 5:
             continue
 
-        # Map global indices to local family indices
         local_y_train = np.array([member_indices.index(y) for y in y_train[train_mask]])
         
-        # Fit local family stylometric classifier
         clf = make_pipeline(
             StandardScaler(),
             LogisticRegression(C=0.01, max_iter=500, class_weight="balanced", random_state=42)
         )
         clf.fit(X_train_style[train_mask], local_y_train)
         
-        # Local predicted log probabilities
         local_log_probs = clf.predict_log_proba(X_test_style)
 
-        # Apply gentle residual adjustment to member probabilities
         sub_probs = probs[:, member_indices]
         family_mass = sub_probs.sum(axis=1, keepdims=True) + 1e-12
 
-        # Normalize existing distribution within family
         normed_sub_probs = sub_probs / family_mass
         
-        # Mix in stylometric residual
         updated_sub_probs = (1.0 - max_alpha) * normed_sub_probs + max_alpha * np.exp(local_log_probs)
         
-        # Re-scale so total family mass remains strictly invariant
         probs[:, member_indices] = updated_sub_probs * family_mass
 
-    # Final normalization
     probs = probs / probs.sum(axis=1, keepdims=True)
     return probs

@@ -42,9 +42,6 @@ FUNCTION_WORDS = set(
 )
 
 
-# ============================================================================
-# 1. INTRINSIC TOKENIZER DISTRIBUTIONS
-# ============================================================================
 def _extract_single_tokenizer_stats(token_id_lists, token_len_lists, n_chars_arr, vocab_scale=200000):
     rows = []
     q_levels = [0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95]
@@ -62,7 +59,6 @@ def _extract_single_tokenizer_stats(token_id_lists, token_len_lists, n_chars_arr
         id_mean = log_ids.mean()
         id_std = log_ids.std()
 
-        # Scaled rank buckets
         s = vocab_scale / 200000.0
         b0 = (arr < 256 * s).mean()
         b1 = ((arr >= 256 * s) & (arr < 2000 * s)).mean()
@@ -107,7 +103,6 @@ def extract_multi_tokenizer_intrinsic_distributions(texts):
     texts_str = [str(t) for t in texts]
     n_chars_arr = np.array([max(len(t), 1) for t in texts_str], dtype=np.float64)
 
-    # 1. Tiktoken o200k_base
     enc_tik = tiktoken.get_encoding("o200k_base")
     tik_ids = [enc_tik.encode(t) for t in texts_str]
     len_cache_tik = {}
@@ -118,7 +113,6 @@ def extract_multi_tokenizer_intrinsic_distributions(texts):
     tik_lens = [[get_tik_len(x) for x in seq] for seq in tik_ids]
     X_tik = _extract_single_tokenizer_stats(tik_ids, tik_lens, n_chars_arr, vocab_scale=200000)
 
-    # 2. SentencePiece (DeBERTa-v3)
     tok_spm = AutoTokenizer.from_pretrained("microsoft/deberta-v3-small")
     spm_ids = tok_spm(texts_str, add_special_tokens=False)["input_ids"]
     spm_vocab = tok_spm.get_vocab()
@@ -126,7 +120,6 @@ def extract_multi_tokenizer_intrinsic_distributions(texts):
     spm_lens = [[id_to_spm_len.get(x, 3) for x in seq] for seq in spm_ids]
     X_spm = _extract_single_tokenizer_stats(spm_ids, spm_lens, n_chars_arr, vocab_scale=128000)
 
-    # 3. Qwen BPE
     tok_qwen = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B")
     qwen_ids = tok_qwen(texts_str, add_special_tokens=False)["input_ids"]
     qwen_vocab = tok_qwen.get_vocab()
@@ -137,9 +130,6 @@ def extract_multi_tokenizer_intrinsic_distributions(texts):
     return np.hstack([X_tik, X_spm, X_qwen])
 
 
-# ============================================================================
-# 2. 18-CLASS MARKOV UNIGRAM & BIGRAM LLR SCORER ON 226K OPEN POOL
-# ============================================================================
 class MultiClassMarkovScorer:
     """Fits 18-class Unigram (V=6001) and Structural Bigram (V=351x351) transition
     distributions on the 226,191 Open Pool corpus in a given tokenizer space.
@@ -193,7 +183,6 @@ class MultiClassMarkovScorer:
         self.bi_logp = np.log(bi_counts / bi_counts.sum(axis=2, keepdims=True))
         self.mean_bi_logp = self.bi_logp.mean(axis=0)
 
-        # Also compute family-centered LLR baselines so sibling models compare against their OWN family mean!
         self.family_mean_uni_logp = np.zeros_like(self.uni_logp)
         self.family_mean_bi_logp = np.zeros_like(self.bi_logp)
         for fam, members in FAMILY_MEMBERS.items():
@@ -230,10 +219,8 @@ class MultiClassMarkovScorer:
 
             feat = []
             for m_id in range(K):
-                # Global LLR
                 llr_u = self.uni_logp[m_id, u_arr] - self.mean_uni_logp[u_arr]
                 llr_b = self.bi_logp[m_id, b_prev, b_next] - self.mean_bi_logp[b_prev, b_next]
-                # Within-Family Sibling LLR!
                 f_llr_u = self.uni_logp[m_id, u_arr] - self.family_mean_uni_logp[m_id, u_arr]
                 f_llr_b = self.bi_logp[m_id, b_prev, b_next] - self.family_mean_bi_logp[m_id, b_prev, b_next]
 
@@ -247,9 +234,6 @@ class MultiClassMarkovScorer:
         return np.asarray(rows, dtype=np.float64)
 
 
-# ============================================================================
-# 3. DUAL-SPECTROMETER SELF-NORMALIZING CAUSAL LM DISTRIBUTIONS
-# ============================================================================
 def _is_structural_token(tok_str: str) -> bool:
     s = tok_str.strip().lower()
     if not s:
@@ -395,9 +379,6 @@ def extract_self_normalizing_lm_distributions(
     return np.vstack(all_features)
 
 
-# ============================================================================
-# 4. TWO-WAY GAUSSIAN PROMPT-VS-MODEL DECOMPOSITION (Port of gauss.py)
-# ============================================================================
 def _lse(A, axis=None, keepdims=False):
     m = np.max(A, axis=axis, keepdims=True)
     m = np.where(np.isfinite(m), m, 0.0)
@@ -428,7 +409,6 @@ def fit_two_way_gaussian(X, y, prompts, n_classes=18, d_max=128, lam_floor=1e-4,
     sx = np.where(sx > 1e-8, sx, 1.0)
     Xs = (X - mx) / sx
 
-    # Within-Prompt PCA
     cnt_p = np.bincount(pinv, minlength=G).astype(float)
     Pm = np.zeros((G, D))
     np.add.at(Pm, pinv, Xs)
@@ -436,11 +416,15 @@ def fit_two_way_gaussian(X, y, prompts, n_classes=18, d_max=128, lam_floor=1e-4,
     R = Xs - Pm[pinv]
 
     d = int(min(d_max, max(N - G - 1, 2), D))
-    _, _, Vt = np.linalg.svd(R, full_matrices=False)
+    if d < 0.5 * min(R.shape):
+        from sklearn.utils.extmath import randomized_svd
+
+        _, _, Vt = randomized_svd(R, n_components=d, n_iter=4, random_state=0)
+    else:
+        _, _, Vt = np.linalg.svd(R, full_matrices=False)
     V = Vt[:d].T
     Z = Xs @ V
 
-    # Two-way alternating mean & prompt effect estimation
     P = np.zeros((G, d))
     cls = np.unique(y)
     mu = np.zeros((n_classes, d))
@@ -491,7 +475,6 @@ def score_two_way_gaussian(X, groups, prm, T=2.0, iters=5, repel=True):
     N, _ = U.shape
     C = m.shape[0]
 
-    # Singleton log-likelihood
     R_single = U[:, None, :] - m[None, :, :]
     L_single = -0.5 * (R_single ** 2 / (1.0 + lam)).sum(-1) / T
     out = log_softmax_np(L_single)
@@ -556,9 +539,6 @@ def cluster_test_prompts(texts, cap=18, thr=0.04):
     return lab
 
 
-# ============================================================================
-# 5. BAYESIAN DIRICHLET TYPOGRAPHIC ENCODER & POSITIONAL / MORPHOLOGICAL ANATOMY
-# ============================================================================
 _N_TYPO_CATS = [4, 4, 3, 3, 2, 2, 4, 2, 2]
 
 
@@ -591,7 +571,6 @@ def _extract_typo_categorical_states(texts) -> np.ndarray:
         has_col = 1 if ":" in t else 0
         s_qex = (1 if "?" in t else 0) + (2 if "!" in t else 0)
 
-        # Positional typography: does the final sentence contain an em-dash or semicolon?
         sents = [s.strip() for s in re.split(r"[.!?]+", t) if s.strip()]
         last_s = sents[-1] if sents else t
         last_has_em = 1 if ("—" in last_s or "–" in last_s) else 0
@@ -655,7 +634,6 @@ def extract_morphology_and_positional_anatomy(texts) -> np.ndarray:
         words = _RE_WORDS.findall(t_low)
         n_words = max(len(words), 1)
 
-        # 1. Morphological & Contraction rates (per 100 words)
         n_contr = len(_RE_CONTRACTIONS.findall(t_low))
         n_poss = len(_RE_POSSESSIVE.findall(t_low))
         n_conn = len(_RE_ACADEMIC_CONN.findall(t_low))
@@ -664,10 +642,8 @@ def extract_morphology_and_positional_anatomy(texts) -> np.ndarray:
         n_of_gen = len(_RE_OF_GENITIVE.findall(t_low))
         n_prep = len(_RE_PREP_PHRASE.findall(t_low))
 
-        # Synthetic ('s) vs Analytic (of the) genitive preference!
         poss_vs_of_ratio = (n_poss + 0.5) / (n_of_gen + 0.5)
 
-        # Word length tiers (Anglo-Saxon <=4 chars vs Polysyllabic >=8 chars)
         w_lens = np.array([len(w) for w in words] if words else [4.0], dtype=np.float64)
         short_w_pct = (w_lens <= 3).mean()
         med_w_pct = ((w_lens >= 4) & (w_lens <= 7)).mean()
@@ -676,7 +652,6 @@ def extract_morphology_and_positional_anatomy(texts) -> np.ndarray:
         w_len_mean = w_lens.mean()
         w_len_std = w_lens.std()
 
-        # 2. Positional Anatomy: Opening Hook (S_1) vs Middle vs Closing Cadence (S_last)
         sents = [s.strip() for s in re.split(r"[.!?]+", t) if s.strip()]
         n_sents = max(len(sents), 1)
         sent_w_counts = np.array([max(len(_RE_WORDS.findall(s)), 1) for s in sents] if sents else [n_words], dtype=np.float64)
@@ -692,7 +667,6 @@ def extract_morphology_and_positional_anatomy(texts) -> np.ndarray:
         last_to_mean_ratio = last_w / max(mean_sent_w, 1.0)
         last_to_first_ratio = last_w / max(first_w, 1.0)
 
-        # Opening hook syntactic starter
         first_toks = _RE_WORDS.findall(first_s.lower())
         first_word = first_toks[0] if first_toks else ""
         starts_art = float(first_word in {"the", "a", "an"})
@@ -700,7 +674,6 @@ def extract_morphology_and_positional_anatomy(texts) -> np.ndarray:
         starts_subord = float(first_word in {"when", "while", "as", "although", "though", "if", "because", "once", "before", "after"})
         starts_pron = float(first_word in {"it", "we", "they", "i", "you", "he", "she", "this", "that", "there", "these"})
 
-        # First vs Last sentence word complexity and punctuation density
         first_w_lens = np.mean([len(w) for w in first_toks]) if first_toks else w_len_mean
         last_toks = _RE_WORDS.findall(last_s.lower())
         last_w_lens = np.mean([len(w) for w in last_toks]) if last_toks else w_len_mean
@@ -730,7 +703,7 @@ def extract_morphology_and_positional_anatomy(texts) -> np.ndarray:
             n_sents,
             mean_sent_w,
             std_sent_w,
-            std_sent_w / max(mean_sent_w, 1.0),  # coefficient of variation of sentence rhythm
+            std_sent_w / max(mean_sent_w, 1.0),
             first_w,
             last_w,
             first_to_mean_ratio,
@@ -751,9 +724,6 @@ def extract_morphology_and_positional_anatomy(texts) -> np.ndarray:
     return np.vstack(rows)
 
 
-# ============================================================================
-# 6. MULTI-DEPTH CAUSAL LM HIDDEN STATES (LAYERS = [2, 4, 6, 8, 12, 16, 20, 24])
-# ============================================================================
 @torch.no_grad()
 def extract_multidepth_hidden_states(
     texts,
@@ -799,7 +769,6 @@ def extract_multidepth_hidden_states(
         out = backbone(input_ids=input_ids, attention_mask=att_mask, output_hidden_states=True, use_cache=False)
         hs = out.hidden_states
 
-        # Exclude position 0 (BOS / attention sink) as in infer.py (mask[:, 0] = 0)
         mask = att_mask.unsqueeze(-1).float()
         if mask.shape[1] > 1:
             mask[:, 0, :] = 0.0
@@ -808,7 +777,6 @@ def extract_multidepth_hidden_states(
         for l in layers:
             h_l = hs[l].float()
             pooled = (h_l * mask).sum(dim=1) / denom
-            # Zero-mean unit-variance LayerNorm per sample across hidden dim
             pooled = (pooled - pooled.mean(dim=-1, keepdim=True)) / torch.clamp(pooled.std(dim=-1, keepdim=True), min=1e-6)
             layer_buffers[l].append(pooled.cpu().numpy().astype(np.float16))
 

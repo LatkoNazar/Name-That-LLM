@@ -26,12 +26,10 @@ class NativeTokenizerExtractor(BaseEstimator, TransformerMixin):
         self.max_features = max_features
         self.include_compression_features = include_compression_features
 
-        # Initialize tokenizers
         self.enc_o200k = tiktoken.get_encoding("o200k_base")
         self.tok_qwen = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B")
         self.tok_deb = AutoTokenizer.from_pretrained("microsoft/deberta-v3-small")
 
-        # Native vectorizers
         self.vec_o200k = TfidfVectorizer(
             tokenizer=self._tokenize_o200k,
             token_pattern=None,

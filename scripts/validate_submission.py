@@ -13,7 +13,6 @@ def validate_submission(sub_path: Path, data_dir: Optional[Path] = None, test_pa
     if not sub_path.is_file():
         raise FileNotFoundError(f"Submission file does not exist: {sub_path}")
 
-    # Check extension
     if sub_path.suffix != ".parquet":
         raise ValueError(f"Submission must be a .parquet file, got: {sub_path.suffix}")
 
@@ -27,34 +26,28 @@ def validate_submission(sub_path: Path, data_dir: Optional[Path] = None, test_pa
     else:
         test_df = load_test(find_data_dir())
 
-    # 1. Column names
     expected_cols = ["id", "model"]
     if list(sub_df.columns) != expected_cols:
         raise ValueError(f"Columns mismatch! Expected {expected_cols}, got {list(sub_df.columns)}")
     print("✅ Columns are exactly: ['id', 'model']")
 
-    # 2. Row count
     if len(sub_df) != len(test_df):
         raise ValueError(f"Row count mismatch! test.csv has {len(test_df)} rows, submission has {len(sub_df)} rows")
     print(f"✅ Row count matches test set ({len(sub_df)} rows)")
 
-    # 3. ID alignment
     if not (sub_df["id"].astype(str).values == test_df["id"].astype(str).values).all():
         raise ValueError("Submission IDs do not exactly match test.csv IDs in order!")
     print("✅ IDs perfectly match test.csv IDs in exact order")
 
-    # 4. No null values
     if sub_df["model"].isnull().any() or (sub_df["model"] == "").any():
         raise ValueError("Submission contains null or empty predictions!")
     print("✅ Zero null or empty predictions")
 
-    # 5. Valid labels
     invalid = set(sub_df["model"]) - set(LABELS)
     if invalid:
         raise ValueError(f"Found invalid model label(s): {invalid}")
     print(f"✅ All predictions belong to the 18 valid candidate models")
 
-    # Class distribution preview
     print("\nClass distribution preview:")
     print(sub_df["model"].value_counts())
     print("\n🎉 ALL CHECKS PASSED! File is 100% submission-ready.")

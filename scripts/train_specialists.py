@@ -62,12 +62,10 @@ def run_specialist_cv(
         print(f"  Targets: {', '.join(target_models)}")
         print(f"==================================================")
 
-        # Lab mask: which rows belong to this provider
         lab_mask = np.isin(models, target_models)
         n_lab_samples = int(np.sum(lab_mask))
         print(f"  Lab samples: {n_lab_samples} / {n_samples} total passages")
 
-        # Pool samples for this provider
         pool_texts = np.array([])
         pool_models = np.array([])
         pool_prompts = np.array([])
@@ -79,15 +77,12 @@ def run_specialist_cv(
             pool_prompts = pool_sub.loc[pool_lab_mask, "prompt_id"].values
             print(f"  Augmenting with {len(pool_texts)} clean Open Pool samples for {provider.upper()}")
 
-        # Prepare OOF probability matrix for ALL train_df rows
         oof_probs = np.zeros((n_samples, n_targets), dtype=np.float64)
 
-        # Prompt-Disjoint K-Fold CV
         gkf = GroupKFold(n_splits=n_splits)
         fold_scores = []
 
         for fold, (train_idx, val_idx) in enumerate(gkf.split(train_df, models, prompt_ids)):
-            # Specialist trains strictly on train_idx that belong to its lab (+ pool)
             lab_train_idx = [i for i in train_idx if lab_mask[i]]
             lab_val_idx = [i for i in val_idx if lab_mask[i]]
 
@@ -110,14 +105,12 @@ def run_specialist_cv(
                 prompt_ids=tr_prompts,
             )
 
-            # Predict OOF probabilities for all validation samples
             val_probs = fold_spec.predict_proba(
                 X=texts[val_idx],
                 prompt_ids=prompt_ids[val_idx],
             )
             oof_probs[val_idx] = val_probs
 
-            # Evaluate fold score on lab validation passages
             if len(lab_val_idx) > 0:
                 local_preds = np.argmax(oof_probs[lab_val_idx], axis=1)
                 local_y = [target_models.index(m) for m in models[lab_val_idx]]
@@ -125,7 +118,6 @@ def run_specialist_cv(
                 fold_scores.append(f_score)
                 print(f"    Fold {fold + 1}/{n_splits} - Within-family BA: {f_score:.4f}")
 
-        # Overall OOF balanced accuracy on lab passages
         lab_indices = np.where(lab_mask)[0]
         lab_oof_preds = np.argmax(oof_probs[lab_indices], axis=1)
         lab_true_idx = np.array([target_models.index(m) for m in models[lab_indices]])
@@ -140,7 +132,6 @@ def run_specialist_cv(
             "n_samples": n_lab_samples,
         }
 
-        # 1. Cache OOF Parquet with string sample IDs
         oof_dict = {
             "id": sample_ids,
             "prompt_id": prompt_ids,
@@ -149,7 +140,6 @@ def run_specialist_cv(
             oof_dict[model_name] = oof_probs[:, col_idx]
 
         oof_df = pd.DataFrame(oof_dict)
-        # Explicitly ensure string dtype for IDs
         oof_df["id"] = oof_df["id"].astype(str)
         oof_df["prompt_id"] = oof_df["prompt_id"].astype(str)
 
@@ -157,7 +147,6 @@ def run_specialist_cv(
         oof_df.to_parquet(oof_path, index=False)
         print(f"  Cached OOF probabilities to: {oof_path} (shape: {oof_df.shape})")
 
-        # 2. Train final estimator on full lab data (+ pool) and serialize
         final_spec = spec_cls()
         fit_texts = texts[lab_mask]
         fit_models = models[lab_mask]

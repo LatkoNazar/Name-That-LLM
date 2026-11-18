@@ -49,11 +49,9 @@ class LogSumExpCombiner:
         """Extract float64 2D numpy array from array or DataFrame."""
         if isinstance(X, pd.DataFrame):
             if expected_cols is not None:
-                # Filter to columns that exist in expected_cols
                 valid_cols = [c for c in expected_cols if c in X.columns]
                 if len(valid_cols) == len(expected_cols):
                     return X[list(expected_cols)].to_numpy(dtype=np.float64)
-            # Default: select all numeric columns
             numeric_cols = [c for c in X.columns if c not in ("id", "prompt_id", "text", "model", "target")]
             return X[numeric_cols].to_numpy(dtype=np.float64)
         return np.asarray(X, dtype=np.float64)
@@ -95,7 +93,6 @@ class LogSumExpCombiner:
 
         P_fused = P_base.copy()
 
-        # Parse alpha dict
         if alpha_dict is None:
             alpha_map: Dict[str, float] = {}
         elif isinstance(alpha_dict, (int, float)):
@@ -107,7 +104,6 @@ class LogSumExpCombiner:
         if temperatures is not None:
             t_global = temperatures.get("temperature_global", temperatures.get("global", t_global))
 
-        # 2. Re-rank each provider family
         for provider_key, spec_input in specialists_dict.items():
             norm_key = provider_key.lower().strip()
             family_name = PROVIDER_FAMILY_MAP.get(norm_key)
@@ -122,13 +118,11 @@ class LogSumExpCombiner:
             alpha_val = alpha_map.get(norm_key, alpha_map.get(family_name, self.default_alpha))
             alpha_val = float(np.clip(alpha_val, 0.0, 1.0))
 
-            # Provider total probability mass per row in P_base
-            P_provider_mass = P_base[:, target_indices].sum(axis=1, keepdims=True)  # (N, 1)
+            P_provider_mass = P_base[:, target_indices].sum(axis=1, keepdims=True)
 
             if alpha_val <= 0.0 and abs(t_global - 1.0) < 1e-6:
                 continue
 
-            # Provider specialist probabilities
             spec_mat = self._extract_matrix(spec_input, expected_cols=target_models)
             if spec_mat.shape[1] != len(target_models):
                 raise ValueError(
@@ -136,11 +130,9 @@ class LogSumExpCombiner:
                     f"got {spec_mat.shape[1]}."
                 )
 
-            # Normalize specialist matrix rows if needed
             spec_sums = spec_mat.sum(axis=1, keepdims=True)
             spec_mat = np.where(spec_sums > 0, spec_mat / np.clip(spec_sums, eps, None), 1.0 / len(target_models))
 
-            # Specialist temperature scaling
             t_spec = self.default_temp_specialist
             if temperatures is not None:
                 t_spec = temperatures.get(
@@ -151,15 +143,12 @@ class LogSumExpCombiner:
                     ),
                 )
 
-            # Relative baseline distribution within provider family
             p_base_local = np.where(
                 P_provider_mass > 0,
                 P_base[:, target_indices] / np.clip(P_provider_mass, eps, None),
                 1.0 / len(target_models),
             )
 
-            # LogSumExp fusion in logit space:
-            # log p_local = (1 - alpha) * (log p_base_local / t_global) + alpha * (log spec_mat / t_spec)
             z_base = np.log(np.clip(p_base_local, eps, 1.0))
             if abs(t_global - 1.0) >= 1e-6 and t_global > 0:
                 z_base = z_base / t_global
@@ -173,15 +162,12 @@ class LogSumExpCombiner:
             lse_local = logsumexp(z_fused, axis=-1, keepdims=True)
             p_local_fused = np.exp(z_fused - lse_local)
 
-            # Conserve provider mass: P_fused(m) = P_provider_mass * p_local_fused(m)
-            # If P_provider_mass is 0, all models in this family receive 0 mass.
             P_fused[:, target_indices] = np.where(
                 P_provider_mass > 0,
                 P_provider_mass * p_local_fused,
                 0.0,
             )
 
-        # Ensure simplex sum strictly equals 1.0 per row
         total_sums = P_fused.sum(axis=1, keepdims=True)
         P_fused = np.where(total_sums > 0, P_fused / total_sums, 1.0 / n_classes)
         return P_fused
@@ -208,7 +194,6 @@ class LogSumExpCombiner:
         """
         if isinstance(base_probs, dict):
             if weights is None:
-                # Uniform weighting across base models
                 w_dict = {k: 1.0 / len(base_probs) for k in base_probs}
             else:
                 total_w = sum(weights.values())

@@ -43,7 +43,6 @@ class TestStylometryFeatures:
         assert feats.dtype == np.float32
         assert np.all(np.isfinite(feats)), "Stylometry matrix contains NaN or Inf values"
 
-        # Check single text consistency
         single_feat = extract_single_text_features(texts[0])
         assert single_feat.shape == (129,)
         assert np.allclose(single_feat, feats[0])
@@ -56,9 +55,6 @@ class TestStylometryFeatures:
         dash_feats = extract_single_text_features(dash_text)
         no_dash_feats = extract_single_text_features(no_dash_text)
 
-        # Em dash rate is feature index 15 in base signals
-        # Base signals have: log1p(words), log1p(chars), chars/words, ttr, yules_k, ...
-        # Check that dash text has higher em-dash and marker frequency
         assert np.any(dash_feats > no_dash_feats)
 
     def test_lexical_diversity_metrics(self):
@@ -74,15 +70,12 @@ class TestStylometryFeatures:
             assert key in div_div
             assert isinstance(rep_div[key], float)
 
-        # Repetitive text has low TTR, high Yule's K
         assert rep_div["ttr"] < 0.2
         assert rep_div["yules_k"] > 5000.0
 
-        # Diverse text has high TTR (all unique), low Yule's K
         assert div_div["ttr"] > 0.9
         assert div_div["yules_k"] == 0.0
 
-        # Edge case: empty string
         empty_div = lexical_diversity("")
         assert empty_div["ttr"] == 0.0
         assert empty_div["yules_k"] == 0.0
@@ -114,7 +107,6 @@ class TestStylometryFeatures:
         assert comp_syn["mean_sentence_length"] > simple_syn["mean_sentence_length"]
         assert comp_syn["subordination_rate"] > simple_syn["subordination_rate"]
 
-        # Edge case: empty text
         empty_syn = syntactic_complexity("")
         assert empty_syn["mean_sentence_length"] == 0.0
 
@@ -134,12 +126,10 @@ class TestPromptCentering:
         prompt_ids = []
         features = []
 
-        # Model styles: small fixed offsets per model
         model_offsets = [np.random.randn(n_features) * 0.1 for _ in range(models_per_prompt)]
 
         for p_idx in range(n_prompts):
             p_id = f"prompt_{p_idx:04d}"
-            # Strong prompt topic vector
             topic_vector = np.random.randn(n_features) * 5.0
 
             for m_idx in range(models_per_prompt):
@@ -156,7 +146,6 @@ class TestPromptCentering:
         X, prompt_ids = synthetic_clustered_dataset
         unique_prompts = np.unique(prompt_ids)
 
-        # Compute prompt-mean vectors across models before centering
         prompt_means_before = np.stack([
             X[prompt_ids == p].mean(axis=0) for p in unique_prompts
         ])
@@ -168,7 +157,6 @@ class TestPromptCentering:
         assert X_centered.shape == X.shape
         assert X_centered.dtype == X.dtype
 
-        # Compute prompt-mean vectors after centering
         prompt_means_after = np.stack([
             X_centered[prompt_ids == p].mean(axis=0) for p in unique_prompts
         ])
@@ -176,7 +164,6 @@ class TestPromptCentering:
 
         variance_reduction = (var_before - var_after) / var_before
         assert variance_reduction > 0.80, f"Variance reduction was only {variance_reduction:.2%}"
-        # For multi-passage groups, variance should be practically eliminated (>99%)
         assert variance_reduction > 0.99
 
     def test_transform_with_prompt_ids(self, synthetic_clustered_dataset):
@@ -204,10 +191,8 @@ class TestPromptCentering:
         transformer = PromptCenteringTransformer()
         transformer.fit(X, prompt_ids)
 
-        # Unsupervised transform with cosine similarity threshold
         X_centered_unsupervised = transformer.transform(X, pairwise_similarity_threshold=0.85)
 
-        # Verify variance reduction across prompts
         prompt_means_before = np.stack([
             X[prompt_ids == p].mean(axis=0) for p in unique_prompts
         ])
@@ -219,7 +204,6 @@ class TestPromptCentering:
         var_after = float(np.var(prompt_means_after))
 
         variance_reduction = (var_before - var_after) / var_before
-        # In this dataset with strong topic vectors, cosine similarity within prompt is high
         assert variance_reduction > 0.80, f"Unsupervised reduction: {variance_reduction:.2%}"
 
     def test_string_ids_preservation_and_leading_zeros(self):
@@ -231,17 +215,14 @@ class TestPromptCentering:
             [102.0, 202.0],
         ], dtype=np.float32)
 
-        # Prompt IDs where '0012' must not be confused with '12' or '001'
         prompt_ids_series = pd.Series(["0012", "0012", "0120", "0120"], dtype=str)
 
         transformer = PromptCenteringTransformer()
         X_centered = transformer.fit_transform(X, prompt_ids_series)
 
-        # Check prompt 1 ("0012") centered around [11.0, 21.0]
         assert np.allclose(X_centered[0], [-1.0, -1.0])
         assert np.allclose(X_centered[1], [1.0, 1.0])
 
-        # Check prompt 2 ("0120") centered around [101.0, 201.0]
         assert np.allclose(X_centered[2], [-1.0, -1.0])
         assert np.allclose(X_centered[3], [1.0, 1.0])
 
@@ -249,7 +230,7 @@ class TestPromptCentering:
         """Passages that are the sole member of a prompt group must not be zeroed out."""
         X = np.array([
             [10.0, 20.0],
-            [50.0, 60.0],  # solitary prompt
+            [50.0, 60.0],
             [12.0, 22.0],
         ], dtype=np.float32)
         prompt_ids = ["p1", "p2", "p1"]
@@ -257,15 +238,12 @@ class TestPromptCentering:
         transformer = PromptCenteringTransformer(fallback_global_mean=False)
         X_centered = transformer.fit_transform(X, prompt_ids)
 
-        # p1 is multi-passage, centered around [11.0, 21.0]
         assert np.allclose(X_centered[0], [-1.0, -1.0])
         assert np.allclose(X_centered[2], [1.0, 1.0])
 
-        # p2 is single-passage; its relative feature values should not become [0.0, 0.0]
         assert not np.allclose(X_centered[1], [0.0, 0.0])
         assert np.allclose(X_centered[1], [50.0, 60.0])
 
-        # If fallback_global_mean is True, subtracts dataset global mean
         transformer_fallback = PromptCenteringTransformer(fallback_global_mean=True)
         X_centered_fb = transformer_fallback.fit_transform(X, prompt_ids)
         expected_global_mean = np.mean(X, axis=0)

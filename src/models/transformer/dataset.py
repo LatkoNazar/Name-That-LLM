@@ -77,11 +77,9 @@ def create_dynamic_collator(
     """
 
     def collate_fn(batch: List[Dict[str, Any]]) -> Dict[str, torch.Tensor]:
-        # 1. Determine local batch max length capped at global max_length
         batch_lens = [len(x["input_ids"]) for x in batch]
         local_max = min(max_length, max(batch_lens))
 
-        # 2. Allocate padded batch tensors
         b_size = len(batch)
         padded_input_ids = torch.full((b_size, local_max), pad_token_id, dtype=torch.long)
         padded_attention_mask = torch.zeros((b_size, local_max), dtype=torch.long)

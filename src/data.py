@@ -62,7 +62,6 @@ def find_data_dir(candidates: Optional[Sequence[Path]] = None) -> Path:
         if (p / "train.csv").is_file():
             return p
             
-    # Check synthetic as fallback
     if (Path("data/synthetic") / "train.csv").is_file():
         return Path("data/synthetic")
         

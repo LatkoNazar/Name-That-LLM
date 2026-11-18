@@ -108,7 +108,6 @@ def run_training(args: argparse.Namespace) -> Dict[str, Any]:
     print(f"  Pool scale:   {args.pool_samples_per_class} pool samples/class (Batch: {args.batch_size})")
     print(f"=====================================================================\n")
 
-    # 1. Load Data
     train_path = os.path.join(args.data_dir, "train.csv")
     df = pd.read_csv(train_path, dtype={"id": str, "prompt_id": str})
     df["label_id"] = df["model"].map(LABEL_TO_ID)
@@ -117,7 +116,6 @@ def run_training(args: argparse.Namespace) -> Dict[str, Any]:
     prompt_ids_official = list(df["prompt_id"].values)
     print(f"Loaded {len(df)} official samples across {df['prompt_id'].nunique()} prompts.")
 
-    # 2. Load and Sample Open Pool Data
     pool_texts: List[str] = []
     pool_labels: List[int] = []
     if args.extended_data and os.path.exists(args.extended_data) and args.pool_samples_per_class > 0:
@@ -133,7 +131,6 @@ def run_training(args: argparse.Namespace) -> Dict[str, Any]:
         pool_labels = list(df_pool_sampled["label_id"].values)
         print(f"Loaded {len(pool_texts)} Open Pool samples ({samples_per_class} per class).")
 
-    # 3. Pre-Tokenize Everything Once (Ultra-fast & RAM efficient)
     print(f"Pre-tokenizing official and pool corpora with {args.model_name}...")
     t0_tok = time.time()
     tokenizer = AutoTokenizer.from_pretrained(args.model_name)
@@ -144,7 +141,6 @@ def run_training(args: argparse.Namespace) -> Dict[str, Any]:
     tok_sec = time.time() - t0_tok
     print(f"Pre-tokenization complete in {tok_sec:.2f}s!")
 
-    # 4. StratifiedGroupKFold on prompt_id with class balance
     sgkf = StratifiedGroupKFold(n_splits=args.n_splits, shuffle=True, random_state=42)
     oof_probs = np.zeros((len(df), len(LABELS)), dtype=np.float32)
     fold_scores: List[float] = []
@@ -169,7 +165,6 @@ def run_training(args: argparse.Namespace) -> Dict[str, Any]:
         assert len(train_prompts.intersection(val_prompts)) == 0, "FATAL: Prompt leakage detected!"
         print(f"Train official: {len(train_idx)}, Val official: {len(val_idx)}")
 
-        # Construct fold train tokens
         fold_train_input_ids = [off_enc["input_ids"][i] for i in train_idx] + pool_enc["input_ids"]
         fold_train_attn = [off_enc["attention_mask"][i] for i in train_idx] + pool_enc["attention_mask"]
         fold_train_labels = [labels_official[i] for i in train_idx] + pool_labels
@@ -201,7 +196,6 @@ def run_training(args: argparse.Namespace) -> Dict[str, Any]:
             pin_memory=torch.cuda.is_available(),
         )
 
-        # Model initialization in native bfloat16
         model = AutoModelForSequenceClassification.from_pretrained(
             args.model_name,
             num_labels=len(LABELS),
@@ -210,7 +204,6 @@ def run_training(args: argparse.Namespace) -> Dict[str, Any]:
         if hasattr(model, "gradient_checkpointing_enable"):
             model.gradient_checkpointing_enable()
 
-        # Loss Function
         if args.loss_type == "hierarchical":
             loss_fn = HierarchicalFamilyLoss(
                 label_smoothing=args.label_smoothing,
@@ -254,7 +247,6 @@ def run_training(args: argparse.Namespace) -> Dict[str, Any]:
                 grad_accum_steps=args.grad_accum_steps,
             )
 
-            # Fast validation
             val_probs = evaluate_model(model=model, dataloader=val_loader, device=device)
             metrics = evaluator.evaluate(val_probs)
             epoch_time = time.time() - t_ep
@@ -293,7 +285,6 @@ def run_training(args: argparse.Namespace) -> Dict[str, Any]:
         del model, optimizer, scheduler, loss_fn
         torch.cuda.empty_cache()
 
-    # 5. Overall Evaluation & MLflow Logging
     if args.single_fold is None:
         oof_preds = [ID_TO_LABEL[i] for i in np.argmax(oof_probs, axis=1)]
         y_true = [ID_TO_LABEL[i] for i in labels_official]
@@ -308,7 +299,6 @@ def run_training(args: argparse.Namespace) -> Dict[str, Any]:
         for f_i, s in enumerate(fold_scores):
             print(f"  Fold {f_i + 1}: BA = {s:.4f} | k≈2 = {fold_k2_scores[f_i]:.4f}")
 
-        # Cache OOF file
         oof_path = os.path.join(args.oof_dir, f"{model_tag}_oof.parquet")
         oof_df = pd.DataFrame({"id": df["id"].astype(str), "prompt_id": df["prompt_id"].astype(str)})
         for idx, m in enumerate(LABELS):
@@ -317,12 +307,10 @@ def run_training(args: argparse.Namespace) -> Dict[str, Any]:
         oof_df.to_parquet(oof_path, index=False)
         print(f"\nCached 5-Fold OOF probability matrix to: {oof_path}")
 
-        # Update deberta_oof.parquet symlink or copy
         deberta_oof_path = os.path.join(args.oof_dir, "deberta_oof.parquet")
         oof_df.to_parquet(deberta_oof_path, index=False)
         print(f"Updated primary deberta_oof.parquet to point to new 5-fold predictions!")
 
-        # Log to MLflow
         run_name = f"cv_{model_tag}_{args.loss_type}_p{args.pool_samples_per_class}"
         params = {
             "model_name": args.model_name,

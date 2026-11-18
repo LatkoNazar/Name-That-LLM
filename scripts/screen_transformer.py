@@ -119,12 +119,10 @@ def run_screening(args: argparse.Namespace) -> Dict[str, Any]:
     print(f"  Scale:        {args.pool_samples_per_class} pool samples/class (Batch: {args.batch_size})")
     print(f"=====================================================================\n")
 
-    # 1. Load Data
     train_path = os.path.join(args.data_dir, "train.csv")
     df_raw = pd.read_csv(train_path, dtype={"id": str, "prompt_id": str})
     df_raw["label_id"] = df_raw["model"].map(LABEL_TO_ID)
 
-    # 2. StratifiedGroupKFold on official train (Fold 0)
     sgkf = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)
     splits = list(sgkf.split(df_raw, df_raw["label_id"], groups=df_raw["prompt_id"]))
     train_idx, val_idx = splits[0]
@@ -132,13 +130,11 @@ def run_screening(args: argparse.Namespace) -> Dict[str, Any]:
     val_df = df_raw.iloc[val_idx].copy()
     train_df_official = df_raw.iloc[train_idx].copy()
 
-    # Verify zero leakage
     val_prompts = set(val_df["prompt_id"])
     tr_prompts = set(train_df_official["prompt_id"])
     assert len(val_prompts.intersection(tr_prompts)) == 0, "FATAL: Prompt leakage detected!"
     print(f"Validation set: {len(val_df)} samples across {val_df['prompt_id'].nunique()} prompts (exact {val_df['model'].value_counts().min()} samples/class)")
 
-    # 3. Load Open Pool external samples
     train_texts = list(train_df_official["text"].values)
     train_labels = list(train_df_official["label_id"].values)
 
@@ -158,7 +154,6 @@ def run_screening(args: argparse.Namespace) -> Dict[str, Any]:
     else:
         print(f"Training corpus: {len(train_texts)} official passages")
 
-    # 4. Tokenizer & Fast Pre-tokenization
     print(f"\nPre-tokenizing corpus in memory with {args.model_name}...")
     tokenizer = AutoTokenizer.from_pretrained(args.model_name)
     t_start_tok = time.time()
@@ -166,7 +161,6 @@ def run_screening(args: argparse.Namespace) -> Dict[str, Any]:
     val_ids, val_masks = pre_tokenize_texts(list(val_df["text"].values), tokenizer, max_length=args.max_length)
     print(f"Pre-tokenization complete in {time.time() - t_start_tok:.2f}s! (Memory: ~{(len(tr_ids)*130*4)/(1024*1024):.1f} MB)")
 
-    # 5. Datasets & Loaders with Dynamic Batch Collator
     collator = create_dynamic_collator(pad_token_id=tokenizer.pad_token_id or 0, max_length=args.max_length)
     train_ds = PreTokenizedDataset(tr_ids, tr_masks, train_labels)
     val_ds = PreTokenizedDataset(val_ids, val_masks, list(val_df["label_id"].values))
@@ -189,7 +183,6 @@ def run_screening(args: argparse.Namespace) -> Dict[str, Any]:
         num_workers=args.num_workers,
     )
 
-    # 6. Model Initialization in native bfloat16
     model = AutoModelForSequenceClassification.from_pretrained(
         args.model_name,
         num_labels=len(LABELS),
@@ -198,7 +191,6 @@ def run_screening(args: argparse.Namespace) -> Dict[str, Any]:
     if hasattr(model, "gradient_checkpointing_enable"):
         model.gradient_checkpointing_enable()
 
-    # 7. Loss & Optimizer
     if args.loss_type == "hierarchical":
         loss_fn = HierarchicalFamilyLoss(
             label_smoothing=args.label_smoothing,
@@ -216,7 +208,6 @@ def run_screening(args: argparse.Namespace) -> Dict[str, Any]:
         num_training_steps=max(1, total_steps),
     )
 
-    # 8. Live Epoch Evaluator & MLflow Setup
     evaluator = LiveEpochEvaluator(
         val_true=val_df["label_id"].values,
         val_groups=val_df["prompt_id"].values,
@@ -264,12 +255,10 @@ def run_screening(args: argparse.Namespace) -> Dict[str, Any]:
                 grad_accum_steps=args.grad_accum_steps,
             )
 
-            # Fast Validation
             val_probs = evaluate_model(model=model, dataloader=val_loader, device=device)
             metrics = evaluator.evaluate(val_probs)
             epoch_time = time.time() - t_epoch
 
-            # Print Live Dashboard
             dash = evaluator.format_dashboard(
                 metrics=metrics,
                 epoch=epoch,
@@ -279,12 +268,10 @@ def run_screening(args: argparse.Namespace) -> Dict[str, Any]:
             )
             print(dash + f" [Time: {epoch_time:.1f}s]\n", flush=True)
 
-            # Log step metrics to MLflow
             log_metrics_step = {"epoch_loss": float(loss)}
             log_metrics_step.update({k: float(v) for k, v in metrics.items()})
             log_epoch_metrics(log_metrics_step, step=epoch)
 
-            # Early Stopping Check
             current_ba = metrics["val_balanced_accuracy"]
             if current_ba > best_ba:
                 best_ba = current_ba
@@ -300,7 +287,6 @@ def run_screening(args: argparse.Namespace) -> Dict[str, Any]:
         total_elapsed = time.time() - t_start_train
         print(f"Screening complete in {total_elapsed:.1f}s! Best Kaggle BA: {best_ba:.4f} ({best_ba*100:.2f}%), Best k≈2 LB: {best_k2_ba:.4f}")
 
-        # Log final summary artifact
         idea_summary = f"""# Fast Screening Result: {run_name}
 - **Best Kaggle BA**: {best_ba:.4f} ({best_ba*100:.2f}%)
 - **Best Simulated LB (k≈2)**: {best_k2_ba:.4f} ({best_k2_ba*100:.2f}%)

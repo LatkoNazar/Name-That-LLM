@@ -43,7 +43,6 @@ class SinkhornBalancer:
         if N == 0 or K == 0:
             return P
 
-        # Default to uniform target distribution if not provided
         if target_col_priors is None:
             c = np.full(K, 1.0 / K, dtype=np.float64)
         else:
@@ -52,42 +51,33 @@ class SinkhornBalancer:
 
         r = np.full(N, 1.0 / N, dtype=np.float64)
 
-        # Avoid zero elements
         M = np.maximum(P.astype(np.float64), 1e-12)
 
-        # Sinkhorn-Knopp iteration
         u = np.ones(N, dtype=np.float64)
         v = np.ones(K, dtype=np.float64)
 
         for _ in range(self.max_iter):
-            # Row scaling
             denom_u = np.dot(M, v)
             denom_u = np.maximum(denom_u, 1e-12)
             u = r / denom_u
 
-            # Column scaling
             denom_v = np.dot(M.T, u)
             denom_v = np.maximum(denom_v, 1e-12)
             v = c / denom_v
 
-            # Convergence check
             row_sums = u * np.dot(M, v)
             if np.max(np.abs(row_sums - r)) < self.tol:
                 break
 
-        # Re-scale matrix: P_scaled = diag(u) * M * diag(v)
         P_scaled = u[:, None] * M * v[None, :]
-        # Re-normalize rows to strictly sum to 1.0
         row_sums_scaled = P_scaled.sum(axis=1, keepdims=True)
         P_scaled = P_scaled / np.maximum(row_sums_scaled, 1e-12)
 
-        # Log-space blending with original probabilities
         if self.blend_weight > 0.0:
             log_orig = np.log(np.maximum(P, 1e-12))
             log_scaled = np.log(np.maximum(P_scaled, 1e-12))
             log_blend = (1.0 - self.blend_weight) * log_orig + self.blend_weight * log_scaled
             
-            # Softmax to return to simplex
             log_blend -= np.max(log_blend, axis=1, keepdims=True)
             exp_blend = np.exp(log_blend)
             P_final = exp_blend / exp_blend.sum(axis=1, keepdims=True)

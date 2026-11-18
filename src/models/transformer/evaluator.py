@@ -25,7 +25,6 @@ class LiveEpochEvaluator:
             k2_iterations: Subsampling iterations for simulated k≈2 metric.
             seed: PRNG seed for reproducibility.
         """
-        # Ensure integer targets
         if isinstance(val_true[0], str):
             self.val_true = np.array([LABEL_TO_ID[m] for m in val_true], dtype=np.int64)
             self.val_true_str = np.asarray(val_true, dtype=str)
@@ -37,7 +36,6 @@ class LiveEpochEvaluator:
         self.k2_iterations = k2_iterations
         self.seed = seed
 
-        # Precompute family integer IDs
         self.family_ids: Dict[str, List[int]] = {
             "claude": [LABEL_TO_ID[m] for m in FAMILY_MEMBERS["anthropic"]],
             "gpt": [LABEL_TO_ID[m] for m in FAMILY_MEMBERS["openai"]],
@@ -60,10 +58,8 @@ class LiveEpochEvaluator:
         preds = np.argmax(val_probs, axis=1)
         preds_str = np.array([LABELS[i] for i in preds], dtype=str)
 
-        # 1. Official Kaggle Balanced Accuracy
         overall_ba = float(compute_balanced_accuracy(self.val_true_str, preds_str))
 
-        # 2. Simulated Public Leaderboard (k≈2) score
         k2_ba = float(
             simulate_k2_balanced_accuracy(
                 self.val_true_str,
@@ -79,13 +75,11 @@ class LiveEpochEvaluator:
             "val_k2_balanced_accuracy": k2_ba,
         }
 
-        # 3. Within-Family Accuracies
         for family_name, member_ids in self.family_ids.items():
             mask = np.isin(self.val_true, member_ids)
             if np.any(mask):
                 y_sub = self.val_true[mask]
                 sub_probs = val_probs[mask][:, member_ids]
-                # Argmax strictly within family subset
                 sub_preds = np.array([member_ids[i] for i in np.argmax(sub_probs, axis=1)])
                 fam_ba = float(balanced_accuracy_score(y_sub, sub_preds))
                 metrics[f"family_ba_{family_name}"] = fam_ba

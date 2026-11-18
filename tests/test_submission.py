@@ -41,16 +41,13 @@ def test_modular_inference_pipeline_predict_structure(test_data):
 
     preds_df = pipeline.predict(test_data)
 
-    # 1. Structure
     assert isinstance(preds_df, pd.DataFrame)
     assert list(preds_df.columns) == ["id", "model"]
     assert len(preds_df) == len(test_data)
 
-    # 2. String ID preservation
     assert (preds_df["id"].values == test_data["id"].values).all()
     assert all(isinstance(val, str) for val in preds_df["id"].values)
 
-    # 3. Valid labels and no nulls
     assert not preds_df["model"].isnull().any()
     assert (preds_df["model"] != "").all()
     assert set(preds_df["model"]).issubset(set(LABELS))
@@ -66,14 +63,12 @@ def test_modular_inference_pipeline_predict_proba_conservation(test_data):
 
     probs = pipeline.predict_proba(test_data)
 
-    # 1. Shape and range
     assert probs.shape == (len(test_data), len(LABELS))
     assert not np.isnan(probs).any()
     assert not np.isinf(probs).any()
     assert (probs >= 0.0).all()
     assert (probs <= 1.0).all()
 
-    # 2. Sum to 1.0 per row
     row_sums = probs.sum(axis=1)
     np.testing.assert_allclose(row_sums, 1.0, atol=1e-5)
 
@@ -84,7 +79,6 @@ def test_make_submission_and_validation_cli(tmp_path):
     data_dir = find_data_dir()
     test_csv = data_dir / "test.csv"
 
-    # Run make_submission.py
     cmd_make = [
         sys.executable,
         "scripts/make_submission.py",
@@ -97,7 +91,6 @@ def test_make_submission_and_validation_cli(tmp_path):
     assert res_make.returncode == 0, f"make_submission failed:\nSTDOUT: {res_make.stdout}\nSTDERR: {res_make.stderr}"
     assert out_parquet.is_file()
 
-    # Run validate_submission.py
     cmd_val = [
         sys.executable,
         "scripts/validate_submission.py",
@@ -119,7 +112,6 @@ def test_kaggle_notebook_cells_execution(tmp_path):
     with open(nb_path, "r", encoding="utf-8") as f:
         nb_json = json.load(f)
 
-    # Execute all code cells in an isolated namespace
     ns = {"__name__": "__main__"}
     for cell_idx, cell in enumerate(nb_json.get("cells", [])):
         if cell.get("cell_type") == "code":
@@ -129,7 +121,6 @@ def test_kaggle_notebook_cells_execution(tmp_path):
             except Exception as e:
                 pytest.fail(f"Cell {cell_idx} raised an exception: {e}\nCode:\n{code[:300]}")
 
-    # Verify submission.parquet was produced
     sub_parquet = Path("submission.parquet")
     assert sub_parquet.is_file()
     sub_df = pd.read_parquet(sub_parquet)

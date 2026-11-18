@@ -73,12 +73,10 @@ class OptunaEnsembleTuner:
         y_true: Optional[np.ndarray] = None
         groups: Optional[np.ndarray] = None
 
-        # Check for base models
         for base_name in ["ridge", "logistic", "deberta"]:
             p = dir_path / f"{base_name}_oof.parquet"
             if p.is_file():
                 df = pd.read_parquet(p)
-                # Ensure string IDs
                 df["id"] = df["id"].astype(str)
                 df["prompt_id"] = df["prompt_id"].astype(str)
                 if meta_df is None:
@@ -91,7 +89,6 @@ class OptunaEnsembleTuner:
                             y_true = df["target"].to_numpy(dtype=np.int64)
                 base_dict[base_name] = df[LABELS].to_numpy(dtype=np.float64)
 
-        # Check for specialists
         for provider, members in [
             ("claude", FAMILY_MEMBERS["anthropic"]),
             ("gpt", FAMILY_MEMBERS["openai"]),
@@ -148,7 +145,6 @@ class OptunaEnsembleTuner:
         """
         n_trials = self.get_trials_for_mode(mode)
 
-        # Standardize y_true to integer indices
         y_arr = np.asarray(y_true)
         if y_arr.dtype.kind in ("U", "S", "O"):
             y_int = np.array([LABEL_TO_ID[m] for m in y_arr], dtype=np.int64)
@@ -157,7 +153,6 @@ class OptunaEnsembleTuner:
 
         groups_arr = np.asarray(groups, dtype=str)
 
-        # Identify base model keys
         if isinstance(base_probs, dict):
             base_keys = list(base_probs.keys())
         else:
@@ -166,7 +161,6 @@ class OptunaEnsembleTuner:
 
         specialist_keys = list(specialist_probs.keys())
 
-        # Baseline evaluation (equal weighting of base models, no specialist re-ranking)
         combiner = self.combiner
         init_fused = combiner.fuse(
             base_probs=base_probs,
@@ -180,7 +174,6 @@ class OptunaEnsembleTuner:
         score_progression: List[Dict[str, Any]] = []
 
         def objective(trial: optuna.Trial) -> float:
-            # 1. Base model weights
             if len(base_keys) == 1:
                 weights = {base_keys[0]: 1.0}
             elif len(base_keys) == 2 and "ridge" in base_keys and ("logistic" in base_keys or "lr" in base_keys):
@@ -192,16 +185,13 @@ class OptunaEnsembleTuner:
                 tot = sum(raw_w.values())
                 weights = {k: v / tot for k, v in raw_w.items()}
 
-            # 2. Temperature scaling
             t_global = trial.suggest_float("temperature_global", 0.5, 2.0)
             t_spec = trial.suggest_float("temperature_specialist", 0.5, 2.0)
 
-            # 3. Provider residual alphas
             alpha_dict: Dict[str, float] = {}
             for k in specialist_keys:
                 alpha_dict[k] = trial.suggest_float(f"alpha_{k}", 0.0, 0.5)
 
-            # 4. Fused predictions
             fused_probs = combiner.fuse(
                 base_probs=base_probs,
                 specialist_probs=specialist_probs,
@@ -256,7 +246,6 @@ class OptunaEnsembleTuner:
         best_ba = float(best_trial.user_attrs.get("balanced_accuracy", best_trial.value))
         best_k2 = float(best_trial.user_attrs.get("k2_balanced_accuracy", best_trial.value))
 
-        # Reconstruct structured weights
         best_params = best_trial.params
         if len(base_keys) == 2 and "ridge" in base_keys and ("logistic" in base_keys or "lr" in base_keys):
             other_key = "logistic" if "logistic" in base_keys else "lr"
@@ -291,7 +280,6 @@ class OptunaEnsembleTuner:
             "score_progression": score_progression,
         }
 
-        # Save to reports/optuna_study.json
         self.report_path.parent.mkdir(parents=True, exist_ok=True)
         with open(self.report_path, "w", encoding="utf-8") as f:
             json.dump(report_data, f, indent=2)

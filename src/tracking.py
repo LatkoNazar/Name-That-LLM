@@ -33,7 +33,6 @@ def setup_mlflow(
     experiment_name: str = DEFAULT_EXPERIMENT,
 ) -> None:
     """Configure MLflow SQLite backend and set active experiment."""
-    # Ensure reports directory exists
     db_path = tracking_uri.replace("sqlite:///", "")
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
 
@@ -72,20 +71,15 @@ def log_experiment_run(
         merged_tags.update(tags)
 
     with mlflow.start_run(run_name=run_name) as run:
-        # Log parameters
         mlflow.log_params(params)
 
-        # Log metrics
         mlflow.log_metrics(metrics)
 
-        # Log tags
         mlflow.set_tags(merged_tags)
 
-        # Log idea description markdown artifact
         if idea_summary:
             mlflow.log_text(idea_summary, "idea_hypothesis.md")
 
-        # Log any additional text/JSON artifacts
         if artifacts:
             for fname, content in artifacts.items():
                 mlflow.log_text(content, fname)

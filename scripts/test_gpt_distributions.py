@@ -40,9 +40,6 @@ FUNCTION_WORDS = set(
 )
 
 
-# ============================================================================
-# 1. NATIVE TIKTOKEN (o200k_base) INTRINSIC & BIGRAM MARKOV DISTRIBUTIONS
-# ============================================================================
 def extract_tiktoken_intrinsic_distributions(texts, enc):
     rows = []
     q_levels = [0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95]
@@ -116,13 +113,11 @@ class NativeMarkovDistributionScorer:
         for seq in all_toks:
             global_counts.update(seq)
 
-        # Unigram structural vocab
         self.allowed_uni = {tok for tok, _ in global_counts.most_common(self.top_k_uni)}
         self.uni_to_idx = {tok: i for i, tok in enumerate(sorted(self.allowed_uni))}
         Vu = len(self.uni_to_idx) + 1
         self.uni_other = Vu - 1
 
-        # Bigram structural vocab (top 400 function/punctuation tokens -> 401x401 transition matrix)
         self.allowed_bi = {tok for tok, _ in global_counts.most_common(self.top_k_bi)}
         self.bi_to_idx = {tok: i for i, tok in enumerate(sorted(self.allowed_bi))}
         Vb = len(self.bi_to_idx) + 1
@@ -147,7 +142,6 @@ class NativeMarkovDistributionScorer:
         self.uni_logp = np.log(uni_counts / uni_counts.sum(axis=1, keepdims=True))
         self.mean_uni_logp = self.uni_logp.mean(axis=0)
 
-        # Conditional bigram log P(w_t | w_{t-1})
         self.bi_logp = np.log(bi_counts / bi_counts.sum(axis=2, keepdims=True))
         self.mean_bi_logp = self.bi_logp.mean(axis=0)
         print(f"  Markov Unigram (V={Vu}) + Bigram (V={Vb}x{Vb}) fitted in {time.time()-t0:.1f}s.")
@@ -168,7 +162,6 @@ class NativeMarkovDistributionScorer:
                 b_seq = [self.bi_other, self.bi_other]
             b_prev = np.asarray(b_seq[:-1], dtype=np.int64)
             b_next = np.asarray(b_seq[1:], dtype=np.int64)
-            # Only transitions involving at least one structural token
             struct_mask = (b_prev != self.bi_other) | (b_next != self.bi_other)
             if struct_mask.any():
                 b_prev = b_prev[struct_mask]
@@ -186,15 +179,12 @@ class NativeMarkovDistributionScorer:
         return np.asarray(rows, dtype=np.float64)
 
 
-# ============================================================================
-# 2. SELF-NORMALIZING CAUSAL LM DISTRIBUTIONS (PMI + SPLIT-STREAM)
-# ============================================================================
 def _is_structural_token(tok_str: str) -> bool:
     s = tok_str.strip().lower()
     if not s:
         return True
     if not any(c.isalnum() for c in s):
-        return True  # pure punctuation / symbols
+        return True
     return s in FUNCTION_WORDS
 
 
@@ -238,9 +228,7 @@ def extract_self_normalizing_lm_distributions(
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
 
-    # Pre-classify vocabulary token IDs into Structural vs Content
     vocab_size = max(tok.vocab_size, len(tok)) + 512
-    # Build unigram log-prob table from pool_texts_sample + texts
     print(f"  Estimating unigram background distribution & structural mask for {model_name}...")
     uni_counts = np.ones(vocab_size, dtype=np.float64)
     for t in pool_texts_sample:
@@ -250,7 +238,6 @@ def extract_self_normalizing_lm_distributions(
                 uni_counts[idx] += 1.0
     uni_logp_table = np.log(uni_counts / uni_counts.sum())
 
-    # Cache structural boolean flag for observed tokens
     struct_cache = {}
     def get_is_struct(tid: int) -> bool:
         if tid not in struct_cache:
@@ -313,7 +300,6 @@ def extract_self_normalizing_lm_distributions(
             surprise_mean = (-lp - h).mean()
             z_scores = (lp + h) / np.sqrt(var)
 
-            # 1. Base 27 features
             base_27 = np.array([
                 n, lp.mean(), lp.std(), *q_lp, lp.min(),
                 h.mean(), h.std(), *q_ent,
@@ -324,7 +310,6 @@ def extract_self_normalizing_lm_distributions(
                 -lp.sum() / n_chars / np.log(2),
             ], dtype=np.float64)
 
-            # 2. Mechanism 1: PMI Self-Centered trajectory (lp_t - log P_uni(w_t))
             uni_lp = np.array([uni_logp_table[min(x, vocab_size - 1)] for x in tids], dtype=np.float64)
             pmi = lp - uni_lp
             q_pmi = np.quantile(pmi, [0.10, 0.25, 0.50, 0.75, 0.90])
@@ -333,13 +318,12 @@ def extract_self_normalizing_lm_distributions(
                 pmi.mean(), pmi.std(), *q_pmi, pmi_fdg, (pmi > 0).mean()
             ], dtype=np.float64)
 
-            # 3. Mechanism 2: Split-Stream (Structural vs Content tokens)
             is_struct = np.array([get_is_struct(int(x)) for x in tids], dtype=bool)
             is_cont = ~is_struct
 
             s_stats = _summarize_stream(lp[is_struct], h[is_struct], var[is_struct], rank[is_struct])
             c_stats = _summarize_stream(lp[is_cont], h[is_cont], var[is_cont], rank[is_cont])
-            diff_stats = s_stats - c_stats  # Cancels passage baseline!
+            diff_stats = s_stats - c_stats
 
             row = np.r_[base_27, pmi_9, s_stats, c_stats, diff_stats]
             all_features.append(row)
@@ -350,9 +334,6 @@ def extract_self_normalizing_lm_distributions(
     return np.vstack(all_features)
 
 
-# ============================================================================
-# 3. CONTENT-FREE STRUCTURAL VIEWS
-# ============================================================================
 def shape_view(text: str) -> str:
     return re.sub(r"[^\W\d_]+", lambda m: "X" if m[0].isupper() else "x", str(text))
 
@@ -400,31 +381,24 @@ def main():
 
     enc = tiktoken.get_encoding("o200k_base")
 
-    # 1. Intrinsic tiktoken distributions
     X_tik = extract_tiktoken_intrinsic_distributions(df_gpt["text"].values, enc)
 
-    # 2. Unigram + Bigram Markov LLR distributions from 73,305 Open Pool GPT texts
     markov = NativeMarkovDistributionScorer(enc, top_k_uni=6000, top_k_bi=400, alpha=1.0)
     markov.fit(df_pool_gpt["text"].values, df_pool_gpt["model"].values)
     X_markov = markov.transform(df_gpt["text"].values)
 
-    # 3. Spectrometer 1: Qwen2.5-0.5B (78 features: base + PMI + Structural/Content split)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     pool_sample = df_pool_gpt["text"].sample(15000, random_state=42).values
     X_qwen = extract_self_normalizing_lm_distributions(
         df_gpt["text"].values, pool_sample, model_name="Qwen/Qwen2.5-0.5B", batch_size=4, device=device
     )
 
-    # 4. Spectrometer 2: GPT-2 (78 features: base + PMI + Structural/Content split)
     X_gpt2 = extract_self_normalizing_lm_distributions(
         df_gpt["text"].values, pool_sample, model_name="gpt2", batch_size=8, device=device
     )
 
-    # 5. Mechanism 3: Cross-Model Differential (Qwen2.5-0.5B minus GPT-2)
-    # Subtract aligned 78 distributional metrics to cancel topic difficulty!
     X_cross_diff = X_qwen - X_gpt2
 
-    # Print Self-Normalized Signature Table
     print("\n==================== SELF-NORMALIZED DISTRIBUTION SIGNATURES ====================")
     sig_df = pd.DataFrame({
         "model": df_gpt["model"],
@@ -456,7 +430,6 @@ def main():
         tr_texts, val_texts = df_gpt["text"].values[tr_idx], df_gpt["text"].values[val_idx]
         tr_prompts, val_prompts = df_gpt["prompt_id"].values[tr_idx], df_gpt["prompt_id"].values[val_idx]
 
-        # 1. Pure Self-Normalized Distributional Features (Singleton k=1, NO prompt grouping)
         scaler1 = StandardScaler()
         Xd_tr = scaler1.fit_transform(np.nan_to_num(X_dist_full[tr_idx]))
         Xd_val = scaler1.transform(np.nan_to_num(X_dist_full[val_idx]))
@@ -465,7 +438,6 @@ def main():
         p_d = clf_d.predict_proba(Xd_val)
         s_dist_singleton.append(balanced_accuracy_score(y_val, np.argmax(p_d, axis=1)))
 
-        # 2. Content-Free Structural Projections (Singleton k=1)
         distort_fn = build_distort_fn(tr_texts, top_k=100)
         views_tr, views_val = [], []
         for name, prep, an, lo, hi, mf, wv in [
@@ -487,13 +459,11 @@ def main():
         clf_s.fit(Xs_tr, y_tr)
         p_s = clf_s.predict_proba(Xs_val)
 
-        # Singleton combined (k=1)
         p_single = 0.55 * p_d + 0.45 * p_s
         preds_single = np.argmax(p_single, axis=1)
         oof_singleton[val_idx] = preds_single
         s_comb_singleton.append(balanced_accuracy_score(y_val, preds_single))
 
-        # 3. With Prompt-Group Centering
         scaler2 = StandardScaler()
         Xdc_tr = scaler2.fit_transform(np.nan_to_num(np.hstack([X_dist_full[tr_idx], X_dist_centered[tr_idx]])))
         Xdc_val = scaler2.transform(np.nan_to_num(np.hstack([X_dist_full[val_idx], X_dist_centered[val_idx]])))

@@ -84,11 +84,9 @@ def get_or_extract_distributions(df_train: pd.DataFrame, cache_path: Path) -> di
     t0 = time.time()
     texts = df_train["text"].values
 
-    # 1. Intrinsic Multi-Tokenizer Distributions (105 features: o200k_base, SentencePiece, Qwen BPE)
     print("\n[1/4] Extracting Intrinsic Multi-Tokenizer Distributions (o200k + SentencePiece + Qwen BPE)...")
     X_intr = extract_multi_tokenizer_intrinsic_distributions(texts)
 
-    # 2. 18-Class Markov Unigram + Bigram LLR from 226,191 Open Pool texts (396 features)
     print("\n[2/4] Fitting 18-Class Markov Unigram & Bigram LLR Scorer on 226k Open Pool...")
     df_pool = pd.read_parquet("data/external/ntl_open_pool.parquet")
     official_set = set(df_train["text"].unique())
@@ -98,7 +96,6 @@ def get_or_extract_distributions(df_train: pd.DataFrame, cache_path: Path) -> di
     markov.fit(df_pool_clean["text"].values, df_pool_clean["model"].values)
     X_markov = markov.transform(texts)
 
-    # 3. Spectrometer 1: Qwen2.5-0.5B (78 features)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     pool_sample = df_pool_clean["text"].sample(20000, random_state=42).values
     print("\n[3/4] Extracting Spectrometer 1 (Qwen/Qwen2.5-0.5B)...")
@@ -106,7 +103,6 @@ def get_or_extract_distributions(df_train: pd.DataFrame, cache_path: Path) -> di
         texts, pool_sample, model_name="Qwen/Qwen2.5-0.5B", batch_size=4, device=device
     )
 
-    # 4. Spectrometer 2: GPT-2 (78 features)
     print("\n[4/4] Extracting Spectrometer 2 (gpt2)...")
     X_gpt2 = extract_self_normalizing_lm_distributions(
         texts, pool_sample, model_name="gpt2", batch_size=8, device=device
@@ -141,7 +137,6 @@ def evaluate_family_cohort(df_train, feats, family_name, target_models):
     prompts_sub = df_sub["prompt_id"].values
     texts_sub = df_sub["text"].values
 
-    # Slice Markov features corresponding to this family's models (22 features per model)
     fam_global_ids = [LABEL_TO_ID[m] for m in target_models]
     markov_cols = []
     for gid in fam_global_ids:
@@ -156,7 +151,6 @@ def evaluate_family_cohort(df_train, feats, family_name, target_models):
     ])
     X_dist_cent = dense_group_centre(X_dist, prompts_sub)
 
-    # Print signature table for this family
     sig_df = pd.DataFrame({
         "model": df_sub["model"],
         "o200k_bpe_rank": feats["X_intr"][mask][:, 2],
@@ -180,14 +174,12 @@ def evaluate_family_cohort(df_train, feats, family_name, target_models):
         tr_texts, val_texts = texts_sub[tr_idx], texts_sub[val_idx]
         tr_p, val_p = prompts_sub[tr_idx], prompts_sub[val_idx]
 
-        # 1. Singleton distributions
         sc1 = StandardScaler()
         Xd_tr = sc1.fit_transform(np.nan_to_num(X_dist[tr_idx]))
         Xd_val = sc1.transform(np.nan_to_num(X_dist[val_idx]))
         clf_d = LogisticRegression(C=0.08, max_iter=1000, class_weight="balanced", random_state=42).fit(Xd_tr, y_tr)
         p_d = clf_d.predict_proba(Xd_val)
 
-        # 2. Structural views
         distort_fn = build_distort_fn(tr_texts, top_k=100)
         v_tr, v_val = [], []
         for prep, an, lo, hi, mf, wv in [
@@ -210,7 +202,6 @@ def evaluate_family_cohort(df_train, feats, family_name, target_models):
         p_single = 0.55 * p_d + 0.45 * p_s
         s_single.append(balanced_accuracy_score(y_val, np.argmax(p_single, axis=1)))
 
-        # 3. Group-centered
         sc2 = StandardScaler()
         Xdc_tr = sc2.fit_transform(np.nan_to_num(np.hstack([X_dist[tr_idx], X_dist_cent[tr_idx]])))
         Xdc_val = sc2.transform(np.nan_to_num(np.hstack([X_dist[val_idx], X_dist_cent[val_idx]])))
@@ -222,7 +213,6 @@ def evaluate_family_cohort(df_train, feats, family_name, target_models):
         clf_sc = LogisticRegression(C=1.0, max_iter=1000, class_weight="balanced", random_state=42).fit(Xsc_tr, y_tr)
         p_sc = clf_sc.predict_proba(Xsc_val)
 
-        # Two-Way Gaussian WPCA on distributional features
         prm_g = fit_two_way_gaussian(Xd_tr, y_tr, tr_p, n_classes=len(target_models), d_max=48)
         p_gauss = np.exp(score_two_way_gaussian(Xd_val, val_p, prm_g, T=2.5, iters=5, repel=True))
 
@@ -293,7 +283,6 @@ def evaluate_global_18class_hierarchy(df_train, feats):
     lab_to_id = {l: i for i, l in enumerate(unique_labs)}
     y_lab = np.array([lab_to_id[l] for l in labs_all])
 
-    # Load Extended Pool (38,699 balanced passages) for Stage 1 Family Gatekeeper & Base Readout
     df_ext = pd.read_parquet("data/processed/train_extended.parquet")
     official_set = set(df_train["text"].unique())
     df_ext_clean = df_ext[~df_ext["text"].isin(official_set)].copy().reset_index(drop=True)
@@ -302,7 +291,6 @@ def evaluate_global_18class_hierarchy(df_train, feats):
     ext_ylab = np.array([lab_to_id[LAB_OF[m]] for m in df_ext_clean["model"].values])
     print(f"Loaded {len(ext_texts)} clean external passages from train_extended.parquet for Stage 1 Gatekeeper.")
 
-    # Pre-extract Native Tokenizer Subword TF-IDF on official train (2,160 rows)
     print("Extracting Native Tokenizer Subword Sequences (o200k + SentencePiece + Qwen BPE)...")
     tok_ext = NativeTokenizerExtractor()
     tok_views_train = {
@@ -319,7 +307,6 @@ def evaluate_global_18class_hierarchy(df_train, feats):
         feats["X_cross"],
     ])
 
-    # Pre-extract Extended Pool TF-IDF matrices once outside fold loop for 5x speedup!
     print("Pre-extracting TF-IDF matrices on 38k Extended Pool + Official Train...")
     all_pool_texts = np.concatenate([texts, ext_texts])
     ext_vecs_full = []
@@ -354,10 +341,8 @@ def evaluate_global_18class_hierarchy(df_train, feats):
         tr_texts, val_texts = texts[tr_idx], texts[val_idx]
         tr_p, val_p = prompts_all[tr_idx], prompts_all[val_idx]
 
-        # Unsupervised prompt clusters on validation texts (zero prompt_id leak!)
         val_clusters = cluster_test_prompts(val_texts, cap=18, thr=0.035)
 
-        # 1. Global Structural + Char + Word + Native Tokenizer Subword TF-IDF views
         distort_fn = build_distort_fn(tr_texts, top_k=100)
         v_tr, v_val = [], []
         for prep, an, lo, hi, mf, wv in [
@@ -374,7 +359,6 @@ def evaluate_global_18class_hierarchy(df_train, feats):
             v_tr.append(vec.fit_transform(prep(tr_texts)) * wv)
             v_val.append(vec.transform(prep(val_texts)) * wv)
 
-        # Add Native Tokenizer Subword N-Gram Views (o200k, SentencePiece, Qwen BPE)
         for t_key, wv in [("openai_bpe", 0.7), ("google_sp", 0.7), ("qwen_bpe", 0.7)]:
             t_arr = np.asarray(tok_views_train[t_key], dtype=object)
             vec_t = TfidfVectorizer(ngram_range=(1, 3), min_df=2, max_features=35000, sublinear_tf=True, token_pattern=r"[^\s]+")
@@ -384,7 +368,6 @@ def evaluate_global_18class_hierarchy(df_train, feats):
         Xs_tr = sp.hstack(v_tr, format="csr")
         Xs_val = sp.hstack(v_val, format="csr")
 
-        # Fast slice of pre-extracted 38k Extended Pool ( strictly excluding val_idx! )
         Xext_tr = sp.vstack([X_train_ext_part[tr_idx], X_pool_ext_part], format="csr")
         Xext_val = X_train_ext_part[val_idx]
         fit_ext_y = np.concatenate([y_tr, ext_y])
@@ -397,17 +380,14 @@ def evaluate_global_18class_hierarchy(df_train, feats):
         svc_18_ext = LinearSVC(C=0.5, class_weight="balanced", random_state=42).fit(Xext_tr, fit_ext_y, sample_weight=fit_ext_w)
         p_18_ext = softmax(svc_18_ext.decision_function(Xext_val) * 1.5, axis=1)
 
-        # 2. Global Distributional Matrix
         sc = StandardScaler()
         Xd_tr = sc.fit_transform(np.nan_to_num(X_dist_all[tr_idx]))
         Xd_val = sc.transform(np.nan_to_num(X_dist_all[val_idx]))
 
-        # STAGE 1: Enhanced Family Gatekeeper (Multi-Tokenizer + Extended Pool + Distributions + Typography)
         clf_fam_s = LogisticRegression(C=1.5, max_iter=300, class_weight="balanced", random_state=42).fit(Xs_tr, ylab_tr)
         clf_fam_d = LogisticRegression(C=0.1, max_iter=300, class_weight="balanced", random_state=42).fit(Xd_tr, ylab_tr)
         p_fam = 0.40 * p_fam_ext + 0.35 * clf_fam_s.predict_proba(Xs_val) + 0.25 * clf_fam_d.predict_proba(Xd_val)
 
-        # Apply typographic invariants to family probabilities via 18-class projection
         p_18_for_fam = apply_typographic_invariants(p_18_ext, val_texts)
         p_fam_typo = np.zeros_like(p_fam)
         for fam_idx, fam_name in enumerate(unique_labs):
@@ -419,7 +399,6 @@ def evaluate_global_18class_hierarchy(df_train, feats):
         fam_acc = accuracy_score(ylab_val, np.argmax(p_fam, axis=1))
         fam_accs.append(fam_acc)
 
-        # Global 18-class base probabilities (Singleton)
         clf_g_s = LogisticRegression(C=1.5, max_iter=300, class_weight="balanced", random_state=42).fit(Xs_tr, y_tr)
         clf_g_d = LogisticRegression(C=0.05, max_iter=300, class_weight="balanced", random_state=42).fit(Xd_tr, y_tr)
         p_glob_single = (
@@ -429,7 +408,6 @@ def evaluate_global_18class_hierarchy(df_train, feats):
         )
         p_glob_single = apply_typographic_invariants(p_glob_single, val_texts)
 
-        # Global 18-class Twin Group-Centered + Two-Way Gaussian WPCA
         Xsc_tr = sparse_group_centre(Xs_tr, tr_p)
         clf_gc_s = LogisticRegression(C=1.5, max_iter=300, class_weight="balanced", random_state=42).fit(Xsc_tr, y_tr)
 
@@ -440,7 +418,6 @@ def evaluate_global_18class_hierarchy(df_train, feats):
 
         prm_gauss_18 = fit_two_way_gaussian(Xd_tr, y_tr, tr_p, n_classes=18, d_max=96)
 
-        # Evaluate with Unsupervised Prompt Clusters (val_clusters)
         Xsc_val_clust = sparse_group_centre(Xs_val, val_clusters)
         Xdc_val_clust = sc_c.transform(np.nan_to_num(np.hstack([X_dist_all[val_idx], dense_group_centre(X_dist_all[val_idx], val_clusters)])))
         p_gauss_clust = np.exp(score_two_way_gaussian(Xd_val, val_clusters, prm_gauss_18, T=2.5, iters=5, repel=True))
@@ -452,7 +429,6 @@ def evaluate_global_18class_hierarchy(df_train, feats):
         )
         p_glob_clust = apply_typographic_invariants(p_glob_clust, val_texts)
 
-        # Evaluate with Ground-Truth Prompt Groups (val_p)
         Xsc_val_grp = sparse_group_centre(Xs_val, val_p)
         Xdc_val_grp = sc_c.transform(np.nan_to_num(np.hstack([X_dist_all[val_idx], dense_group_centre(X_dist_all[val_idx], val_p)])))
         p_gauss_grp = np.exp(score_two_way_gaussian(Xd_val, val_p, prm_gauss_18, T=2.5, iters=5, repel=True))
@@ -464,7 +440,6 @@ def evaluate_global_18class_hierarchy(df_train, feats):
         )
         p_glob_grp = apply_typographic_invariants(p_glob_grp, val_texts)
 
-        # STAGE 2: Dedicated Within-Family Distributional Specialists (fitted once per fold!)
         fam_spec_single = {}
         fam_spec_clust = {}
         fam_spec_grp = {}
@@ -535,7 +510,6 @@ def main():
     cache_path = Path("artifacts/features/train_distributions.npz")
     feats = get_or_extract_distributions(df_train, cache_path)
 
-    # Evaluate the Full 18-Class 2-Stage Hierarchical Distributional Pipeline
     evaluate_global_18class_hierarchy(df_train, feats)
 
 
