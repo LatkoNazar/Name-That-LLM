@@ -35,6 +35,9 @@ def simulate_k2_balanced_accuracy(
     compared to only r = 0.13 correlation for full k=18 groups.
     """
     rng = np.random.RandomState(seed)
+    y_true = np.asarray(y_true)
+    y_pred = np.asarray(y_pred)
+    groups = np.asarray(groups)
     unique_groups = np.unique(groups)
     k2_scores: List[float] = []
 

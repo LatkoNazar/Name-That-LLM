@@ -128,6 +128,12 @@ def run_training(args):
         df_ext = pd.read_parquet(args.extended_data)
         # Filter to only open_pool samples so we don't duplicate official train
         df_pool = df_ext[df_ext["source"] == "open_pool"].copy()
+        if args.max_pool_samples is not None and len(df_pool) > args.max_pool_samples:
+            samples_per_class = max(1, args.max_pool_samples // len(TARGET_MODELS))
+            df_pool = pd.concat(
+                [g.sample(min(len(g), samples_per_class), random_state=42) for _, g in df_pool.groupby("model")],
+                ignore_index=True
+            )
         df_pool["label_id"] = df_pool["model"].map(LABEL_TO_ID)
         print(f"Loaded {len(df_pool)} external samples from {args.extended_data}")
 
@@ -255,6 +261,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--data_dir", type=str, default="data/raw")
     parser.add_argument("--extended_data", type=str, default="data/processed/train_extended.parquet")
+    parser.add_argument("--max_pool_samples", type=int, default=None, help="Max open pool samples to use (evenly sampled across 18 classes)")
     parser.add_argument("--models_dir", type=str, default="artifacts/models/decision_modernbert")
     parser.add_argument("--oof_dir", type=str, default="artifacts/oof")
     parser.add_argument("--model_name", type=str, default="answerdotai/ModernBERT-base")

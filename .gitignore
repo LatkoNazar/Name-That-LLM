@@ -37,3 +37,7 @@ checkpoints/
 
 # Worktrees
 .worktrees/
+
+# MLflow SQLite & databases
+*.db
+

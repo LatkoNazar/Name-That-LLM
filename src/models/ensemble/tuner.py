@@ -74,7 +74,7 @@ class OptunaEnsembleTuner:
         groups: Optional[np.ndarray] = None
 
         # Check for base models
-        for base_name in ["ridge", "logistic", "lgbm"]:
+        for base_name in ["ridge", "logistic", "deberta"]:
             p = dir_path / f"{base_name}_oof.parquet"
             if p.is_file():
                 df = pd.read_parquet(p)
@@ -263,7 +263,9 @@ class OptunaEnsembleTuner:
             w_ridge = best_params.get("ridge_weight", 0.5)
             final_base_weights = {"ridge": w_ridge, other_key: 1.0 - w_ridge}
         else:
-            final_base_weights = {k: best_params.get(f"weight_{k}", 1.0 / len(base_keys)) for k in base_keys}
+            raw_w = {k: best_params.get(f"weight_{k}", 1.0 / len(base_keys)) for k in base_keys}
+            tot = sum(raw_w.values()) if sum(raw_w.values()) > 0 else 1.0
+            final_base_weights = {k: v / tot for k, v in raw_w.items()}
 
         final_alphas = {k: best_params.get(f"alpha_{k}", 0.10) for k in specialist_keys}
 
