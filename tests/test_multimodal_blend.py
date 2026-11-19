@@ -74,3 +74,55 @@ def test_multimodal_fold_pipeline_and_blend_end_to_end():
     labels = blend.predict_labels(comps, q_cg, q_oqm, specs)
     assert len(labels) == int(val_mask.sum())
     assert set(labels).issubset(set(LABELS))
+
+
+def test_openpool_sparse_model_synthetic():
+    from src.models.openpool_sparse import OpenPoolSparseModel
+
+    texts, _, _, y, groups = _make_synthetic_dataset(n_prompts=12, seed=7)
+    op_mask = np.isin(groups, [f"p_{i}" for i in range(6)])
+    tr_mask = np.isin(groups, [f"p_{i}" for i in range(6, 10)])
+    val_mask = ~op_mask & ~tr_mask
+
+    model = OpenPoolSparseModel(max_word_features=500, max_char_features=500)
+    model.fit_vocabulary(texts[op_mask], y[op_mask])
+    X_tr = model.transform_texts(texts[tr_mask])
+    X_va = model.transform_texts(texts[val_mask])
+    model.fit_classifiers(X_tr, y[tr_mask])
+
+    lp_global, spec_probs = model.predict(X_va)
+    assert lp_global.shape == (int(val_mask.sum()), 18)
+    assert not np.isnan(lp_global).any()
+    assert "fable_glm3" in spec_probs
+    np.testing.assert_allclose(spec_probs["fable_glm3"].sum(axis=1), 1.0, atol=1e-5)
+
+
+def test_pairwise_cross_encoder_pair_builders_and_collate():
+    from src.models.pairwise_cross_encoder import (
+        SamePromptPairDataset,
+        build_eval_pairs,
+        build_train_pairs,
+        make_pair_collate,
+    )
+
+    class _DummyTok:
+        cls_token_id = 1
+        sep_token_id = 2
+        pad_token_id = 0
+
+        def encode(self, text, add_special_tokens=False):
+            return [3 + (ord(c) % 20) for c in str(text)[:10]]
+
+    texts, _, _, y, groups = _make_synthetic_dataset(n_prompts=3, seed=11)
+    idx = np.arange(len(texts))
+    tr_pairs = build_train_pairs(idx, groups, y, pairs_per_group=10, seed=42)
+    assert len(tr_pairs) == 30
+    va_pairs = build_eval_pairs(idx[:18], groups[:18], max_partners=3, seed=42)
+    assert len(va_pairs) == 18 * 3
+
+    ds = SamePromptPairDataset(texts, y, tr_pairs[:4])
+    collate = make_pair_collate(_DummyTok(), max_half=8)
+    ids, mask, sa, sb, ya, yb, sm, ia, ib = collate([ds[i] for i in range(4)])
+    assert ids.shape == mask.shape == sa.shape == sb.shape
+    assert ya.shape == (4,) and yb.shape == (4,) and sm.shape == (4,)
+    assert not (sa & sb).any()

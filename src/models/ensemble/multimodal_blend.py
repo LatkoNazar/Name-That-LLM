@@ -9,18 +9,23 @@ from src.labels import FAMILY_MEMBERS, ID_TO_LABEL, LABEL_TO_ID
 from src.models.ensemble.sinkhorn import SinkhornBalancer
 
 DEFAULT_COMPONENT_WEIGHTS: Dict[str, float] = {
-    "single": 0.169,
-    "sc": 0.161,
-    "dc": 0.457,
-    "gauss_d": 0.118,
-    "h4_wpca": 0.076,
-    "h4_rd": 0.160,
-    "h8_wpca": 0.190,
-    "h8_rd": 0.199,
-    "typo": 0.158,
-    "qlora": 0.264,
-    "deberta": 0.222,
-    "glm_edge": 0.137,
+    "single": 0.000,
+    "sc": 0.125,
+    "dc": 0.152,
+    "gauss_d": 0.043,
+    "h4_wpca": 0.042,
+    "h4_rd": 0.299,
+    "h8_wpca": 0.029,
+    "h8_rd": 0.270,
+    "typo": 0.000,
+    "qlora": 0.065,
+    "deberta": 0.045,
+    "glm_edge": 0.052,
+    "op18": 0.554,
+    "bpe6_svc": 0.106,
+    "bpe6_nb_cal": 0.017,
+    "cross_modernbert": 0.210,
+    "cross_deberta": 0.205,
 }
 
 CONFUSION_GROUP_SPECS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
@@ -49,15 +54,19 @@ class MultimodalEnsembleBlend:
     def __init__(
         self,
         weights: Optional[Mapping[str, float]] = None,
-        judge_weight: float = 0.33,
-        specialist_weight: float = 0.80,
-        sinkhorn_weight: float = 0.41,
+        judge_weight: float = 0.20,
+        specialist_weight: float = 0.45,
+        sinkhorn_weight: float = 0.35,
         sinkhorn_iters: int = 30,
+        openpool_spec_weight: float = 0.35,
+        bpe_spec_weight: float = 0.15,
     ):
         self.weights: Dict[str, float] = dict(DEFAULT_COMPONENT_WEIGHTS if weights is None else weights)
         self.judge_weight = float(judge_weight)
         self.specialist_weight = float(specialist_weight)
         self.sinkhorn_weight = float(sinkhorn_weight)
+        self.openpool_spec_weight = float(openpool_spec_weight)
+        self.bpe_spec_weight = float(bpe_spec_weight)
         self.sinkhorn = SinkhornBalancer(max_iter=sinkhorn_iters, blend_weight=sinkhorn_weight)
 
         self._claude_ids = [LABEL_TO_ID[m] for m in FAMILY_MEMBERS["anthropic"]]
@@ -75,6 +84,8 @@ class MultimodalEnsembleBlend:
         claude_vs_glm: Optional[np.ndarray] = None,
         openai_qwen_kimi: Optional[np.ndarray] = None,
         specialist_probs: Optional[Mapping[str, np.ndarray]] = None,
+        openpool_specialist_probs: Optional[Mapping[str, np.ndarray]] = None,
+        bpe_specialist_probs: Optional[Mapping[str, np.ndarray]] = None,
     ) -> np.ndarray:
         active = [(self.weights[k], component_log_probs[k]) for k in self.weights if k in component_log_probs]
         if not active:
@@ -99,9 +110,17 @@ class MultimodalEnsembleBlend:
             for name, ids in self._specialist_ids.items():
                 if name not in specialist_probs:
                     continue
+                a_op = self.openpool_spec_weight if (openpool_specialist_probs and name in openpool_specialist_probs) else 0.0
+                a_bpe = self.bpe_spec_weight if (bpe_specialist_probs and name in bpe_specialist_probs) else 0.0
+                a_base = max(0.0, 1.0 - a_op - a_bpe)
+                spec_p = a_base * specialist_probs[name]
+                if a_op > 0.0:
+                    spec_p = spec_p + a_op * openpool_specialist_probs[name]
+                if a_bpe > 0.0:
+                    spec_p = spec_p + a_bpe * bpe_specialist_probs[name]
                 mass = P[:, ids].sum(axis=1, keepdims=True)
                 cur = P[:, ids] / np.maximum(mass, 1e-12)
-                P[:, ids] = mass * ((1.0 - sw) * cur + sw * specialist_probs[name])
+                P[:, ids] = mass * ((1.0 - sw) * cur + sw * spec_p)
 
         return self.sinkhorn.balance(P)
 

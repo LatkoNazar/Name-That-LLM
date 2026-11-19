@@ -79,16 +79,17 @@ class ConfusionGroupSpecialist:
         Xd0 = self.xdist_raw_scaler_.fit_transform(Xd_clean)
         self.xdist_wpca_ = fit_two_way_gaussian(Xd0[mask], y_sub, p_sub, n_classes=self.n_classes, d_max=48)
 
-        Ec = dense_group_center(E_emb, groups)
+        Ec_sub = dense_group_center(E_emb, groups)[mask]
         self.emb_ridge_ = RidgeClassifier(
             alpha=15.0, class_weight="balanced", random_state=self.random_state,
-        ).fit(Ec[mask], y_sub)
+        ).fit(Ec_sub, y_sub)
 
-        n_comp = min(64, int(mask.sum()) - 1, Ec.shape[1])
-        self.emb_pca_ = PCA(n_components=n_comp, random_state=self.random_state).fit(Ec[mask])
-        Z_sub = self.emb_pca_.transform(Ec[mask])
+        n_comp = min(64, int(mask.sum()) - 1, Ec_sub.shape[1])
+        self.emb_pca_ = PCA(n_components=n_comp, random_state=self.random_state).fit(Ec_sub)
+        Z_sub = self.emb_pca_.transform(Ec_sub)
         base_svm = SVC(C=1.5, kernel="rbf", class_weight="balanced", random_state=self.random_state)
         self.emb_svm_ = CalibratedClassifierCV(base_svm, cv=3, ensemble=False).fit(Z_sub, y_sub)
+        del Ec_sub
 
         self.emb_wpca_ = fit_two_way_gaussian(E_emb[mask], y_sub, p_sub, n_classes=self.n_classes, d_max=64)
         return self

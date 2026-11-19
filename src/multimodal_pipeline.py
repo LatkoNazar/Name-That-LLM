@@ -153,13 +153,20 @@ class MultimodalFoldPipeline:
         embeddings: Mapping[str, np.ndarray],
         groups: Optional[Sequence[Any]] = None,
         qlora_probs: Optional[np.ndarray] = None,
+        extra_log_probs: Optional[Mapping[str, np.ndarray]] = None,
+        openpool_specialist_probs: Optional[Mapping[str, np.ndarray]] = None,
+        bpe_specialist_probs: Optional[Mapping[str, np.ndarray]] = None,
     ) -> np.ndarray:
         comps, q_cg, q_oqm, spec_probs = self.predict_components(
             texts, X_dist, embeddings, groups=groups, qlora_probs=qlora_probs
         )
+        if extra_log_probs:
+            comps.update(extra_log_probs)
         return self.blend.predict_proba(
             comps,
             claude_vs_glm=q_cg,
             openai_qwen_kimi=q_oqm,
             specialist_probs=spec_probs,
+            openpool_specialist_probs=openpool_specialist_probs,
+            bpe_specialist_probs=bpe_specialist_probs,
         )

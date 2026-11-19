@@ -166,6 +166,7 @@ def extract_self_normalizing_lm_distributions(
     model_name="Qwen/Qwen2.5-0.5B",
     batch_size=4,
     device="cuda",
+    quant4=False,
 ):
     print(f"Extracting Self-Normalizing Distributions via {model_name} on {device}...")
     t0 = time.time()
@@ -188,10 +189,24 @@ def extract_self_normalizing_lm_distributions(
             struct_cache[tid] = _is_structural_token(tok.decode([tid]))
         return struct_cache[tid]
 
-    lm = AutoModelForCausalLM.from_pretrained(
-        model_name,
-        dtype=torch.bfloat16 if torch.cuda.is_available() else torch.float32,
-    ).to(device).eval()
+    if quant4:
+        from transformers import BitsAndBytesConfig
+
+        bnb = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_compute_dtype=torch.bfloat16 if torch.cuda.is_available() and torch.cuda.is_bf16_supported() else torch.float16,
+        )
+        lm = AutoModelForCausalLM.from_pretrained(
+            model_name,
+            quantization_config=bnb,
+            device_map={"": 0},
+        ).eval()
+    else:
+        lm = AutoModelForCausalLM.from_pretrained(
+            model_name,
+            dtype=torch.bfloat16 if torch.cuda.is_available() else torch.float32,
+        ).to(device).eval()
 
     all_features = []
     q_levels = [0.05, 0.10, 0.25, 0.50, 0.75, 0.90]
@@ -208,7 +223,8 @@ def extract_self_normalizing_lm_distributions(
         input_ids = enc["input_ids"].to(device)
         att_mask = enc["attention_mask"].to(device)
 
-        logits_bf16 = lm(input_ids=input_ids, attention_mask=att_mask).logits
+        with torch.no_grad():
+            logits_bf16 = lm(input_ids=input_ids, attention_mask=att_mask).logits
 
         for i, text_str in enumerate(batch_texts):
             valid_mask = att_mask[i, 1:].bool()
@@ -218,21 +234,27 @@ def extract_self_normalizing_lm_distributions(
                 all_features.append(np.zeros(78, dtype=np.float64))
                 continue
 
-            seq_logits = logits_bf16[i, :-1, :][valid_mask].float()
+            seq_logits_raw = logits_bf16[i, :-1, :][valid_mask]
             seq_targets = input_ids[i, 1:][valid_mask]
 
-            log_probs = torch.log_softmax(seq_logits, dim=-1)
-            probs = torch.exp(log_probs)
+            lp_chunks, h_chunks, m2_chunks, rk_chunks = [], [], [], []
+            for c0 in range(0, n, 32):
+                c1 = min(c0 + 32, n)
+                cl = seq_logits_raw[c0:c1].float()
+                ct = seq_targets[c0:c1]
+                clp = torch.log_softmax(cl, dim=-1)
+                cp = torch.exp(clp)
+                ctlp = clp.gather(-1, ct.unsqueeze(-1)).squeeze(-1)
+                lp_chunks.append(ctlp.cpu())
+                h_chunks.append((-(cp * clp).sum(dim=-1)).cpu())
+                m2_chunks.append(((cp * (clp ** 2)).sum(dim=-1)).cpu())
+                rk_chunks.append(((clp > ctlp.unsqueeze(-1)).sum(dim=-1)).cpu())
+                del cl, clp, cp, ctlp
 
-            true_lp = log_probs.gather(-1, seq_targets.unsqueeze(-1)).squeeze(-1)
-            ent = -(probs * log_probs).sum(dim=-1)
-            m2 = (probs * (log_probs ** 2)).sum(dim=-1)
-            ranks = (log_probs > true_lp.unsqueeze(-1)).sum(dim=-1)
-
-            lp = true_lp.cpu().numpy().astype(np.float64)
-            h = ent.cpu().numpy().astype(np.float64)
-            m2_i = m2.cpu().numpy().astype(np.float64)
-            rank = ranks.cpu().numpy().astype(np.float64)
+            lp = torch.cat(lp_chunks).numpy().astype(np.float64)
+            h = torch.cat(h_chunks).numpy().astype(np.float64)
+            m2_i = torch.cat(m2_chunks).numpy().astype(np.float64)
+            rank = torch.cat(rk_chunks).numpy().astype(np.float64)
             tids = seq_targets.cpu().numpy().astype(np.int64)
 
             var = np.maximum(m2_i - h * h, 1e-9)

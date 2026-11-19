@@ -120,8 +120,13 @@ class PromptCenteringTransformer(BaseEstimator, TransformerMixin):
 def dense_group_center(X: np.ndarray, groups: Sequence[Any]) -> np.ndarray:
     """Subtract group mean from each row of a dense feature matrix."""
     arr = np.asarray(X, dtype=np.float32)
-    means = pd.DataFrame(arr).groupby(np.asarray(groups)).transform("mean").to_numpy()
-    return (arr - means).astype(np.float32)
+    _, inv, counts = np.unique(np.asarray(groups, dtype=object), return_inverse=True, return_counts=True)
+    sums = np.zeros((len(counts), arr.shape[1]), dtype=np.float32)
+    np.add.at(sums, inv, arr)
+    sums /= counts[:, None].astype(np.float32)
+    out = arr.copy()
+    out -= sums[inv]
+    return out
 
 
 def sparse_group_center(X: sp.spmatrix, groups: Sequence[Any]) -> sp.csr_matrix:

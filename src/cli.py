@@ -17,6 +17,7 @@ SCRIPT_COMMANDS = {
     "specialists": ("train_specialists.py", "Train provider specialists"),
     "blend": ("evaluate_fold_blend.py", "Evaluate fold blend"),
     "multimodal-cv": ("run_multimodal_oof.py", "Run full 5-fold multimodal OOF blend"),
+    "cross-enc": ("train_pairwise_cross_encoder.py", "Train Two-Stage Pairwise Cross-Encoder"),
     "qlora": ("train_two_stage_qlora.py", "Train Two-Stage Prompt-Contrastive QLoRA"),
     "extract": ("extract_backbone.py", "Extract and cache multi-depth hidden states from a backbone"),
     "data": ("prepare_extended_data.py", "Prepare extended training data"),
