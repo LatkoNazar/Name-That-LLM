@@ -37,3 +37,4 @@ This directory documents every machine learning model, specialist, and combiner 
 4. [Gemini Specialist](file:///home/nazar/Projects/Name-That-LLM/docs/models/gemini_specialist.md)
 5. [GLM Specialist](file:///home/nazar/Projects/Name-That-LLM/docs/models/glm_specialist.md)
 6. [LogSumExp Combiner & Ensemble](file:///home/nazar/Projects/Name-That-LLM/docs/models/logsumexp_combiner.md)
+7. [Two-Stage QLoRA & Multi-Depth WPCA](file:///home/nazar/Projects/Name-That-LLM/docs/models/two_stage_qlora.md)

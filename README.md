@@ -18,23 +18,27 @@ Name-That-LLM/
 │   ├── raw/                                   # Офіційні дані з Kaggle (train.csv, test.csv)
 │   └── synthetic/                             # Локальний валідаційний датасет для тестів
 ├── src/                                       # Модулі моделювання та фічерів
+│   ├── cli.py                                 # Єдиний CLI-інтерфейс (./ntl)
+│   ├── diagnostics.py                         # Звітність по метриках, Family BA, MLflow
 │   ├── labels.py                              # 18 моделей, словники сімейств (6 лабораторій)
 │   ├── metrics.py                             # Balanced Accuracy, Lab Accuracy, симуляція k≈2
 │   ├── data.py                                # Завантаження, NFC нормалізація, GroupKFold
 │   ├── features/
 │   │   ├── tfidf.py                           # Multi-View TF-IDF (слова + символи)
-│   │   └── stylometry.py                      # 129 стилометричних маркерів
+│   │   ├── stylometry.py                      # 129 стилометричних маркерів
+│   │   └── distributions.py                   # Токенізатори, Markov LLR, LM спектрометри, Multi-Depth WPCA
 │   └── models/
 │       ├── baselines.py                       # Calibrated Logistic Regression, Ridge, LightGBM
+│       ├── two_stage_qlora.py                 # Two-Stage Prompt-Contrastive QLoRA + DA-MTL
 │       └── sibling.py                         # Внутрішньородинне переранжування (Sibling Style)
 ├── scripts/                                   # Виконувані скрипти
-│   ├── download_kaggle_data.sh                # Завантаження офіційних даних через Kaggle CLI
-│   ├── generate_synthetic_data.py             # Генерація синтетичних даних для перевірки
+│   ├── eval_fold0_multidepth.py               # Швидка оцінка на Fold 0
+│   ├── train_two_stage_qlora.py               # Навчання Two-Stage QLoRA / Encoders
+│   ├── extract_backbone.py                    # Кешування multi-depth шарів backbone
 │   ├── run_baseline_cv.py                     # 5-фолдова Prompt-Disjoint валідація
 │   ├── make_submission.py                     # Генерація валідного submission.parquet
 │   └── validate_submission.py                 # Валідація сабміту на відповідність правилам
-└── notebooks/
-    └── name_that_llm_starter_and_submission.ipynb # Автономний ноутбук для сабміту на Kaggle
+└── ntl                                        # CLI-обгортка (./ntl status|fold0|qlora|verify|...)
 ```
 
 ---

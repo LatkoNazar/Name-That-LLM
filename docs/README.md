@@ -25,3 +25,4 @@ Whenever a new model or structural decision is introduced, agents and engineers 
 - [Gemini Specialist](file:///home/nazar/Projects/Name-That-LLM/docs/models/gemini_specialist.md)
 - [GLM Specialist](file:///home/nazar/Projects/Name-That-LLM/docs/models/glm_specialist.md)
 - [LogSumExp Combiner & Tuned Ensemble](file:///home/nazar/Projects/Name-That-LLM/docs/models/logsumexp_combiner.md)
+- [Two-Stage Prompt-Contrastive QLoRA & Multi-Depth WPCA](file:///home/nazar/Projects/Name-That-LLM/docs/models/two_stage_qlora.md)
