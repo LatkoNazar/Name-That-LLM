@@ -330,3 +330,13 @@ class ModularInferencePipeline:
         })
         sub_df["id"] = sub_df["id"].astype(str)
         return sub_df
+
+
+from src.models.ensemble.multimodal_blend import MultimodalEnsembleBlend
+from src.multimodal_pipeline import MultimodalFoldPipeline
+
+__all__ = [
+    "ModularInferencePipeline",
+    "MultimodalEnsembleBlend",
+    "MultimodalFoldPipeline",
+]

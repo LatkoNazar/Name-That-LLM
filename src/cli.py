@@ -16,6 +16,7 @@ SCRIPT_COMMANDS = {
     "tune": ("tune_ensemble.py", "Tune ensemble weights"),
     "specialists": ("train_specialists.py", "Train provider specialists"),
     "blend": ("evaluate_fold_blend.py", "Evaluate fold blend"),
+    "multimodal-cv": ("run_multimodal_oof.py", "Run full 5-fold multimodal OOF blend"),
     "qlora": ("train_two_stage_qlora.py", "Train Two-Stage Prompt-Contrastive QLoRA"),
     "extract": ("extract_backbone.py", "Extract and cache multi-depth hidden states from a backbone"),
     "data": ("prepare_extended_data.py", "Prepare extended training data"),

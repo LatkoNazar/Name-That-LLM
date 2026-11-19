@@ -16,6 +16,12 @@ FAMS = sorted(FAMILY_MEMBERS.keys())
 CLASS_TO_FAM = [FAMS.index(LAB_OF[ID_TO_LABEL[i]]) for i in range(18)]
 
 
+def _compute_dtype() -> torch.dtype:
+    if torch.cuda.is_available() and torch.cuda.is_bf16_supported():
+        return torch.bfloat16
+    return torch.float16
+
+
 class LoRALinear(nn.Module):
     """Lightweight 4-bit compatible LoRA wrapper for frozen Linear / Linear4bit layers."""
 
@@ -28,12 +34,13 @@ class LoRALinear(nn.Module):
         in_f = base.in_features
         out_f = base.out_features
         dev = next(base.parameters()).device
-        self.A = nn.Parameter(torch.randn(in_f, r, dtype=torch.bfloat16, device=dev) * (1.0 / math.sqrt(r)))
-        self.B = nn.Parameter(torch.zeros(r, out_f, dtype=torch.bfloat16, device=dev))
+        dt = _compute_dtype()
+        self.A = nn.Parameter(torch.randn(in_f, r, dtype=dt, device=dev) * (1.0 / math.sqrt(r)))
+        self.B = nn.Parameter(torch.zeros(r, out_f, dtype=dt, device=dev))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         out = self.base(x)
-        delta = (x.to(torch.bfloat16) @ self.A @ self.B) * self.scale
+        delta = (x.to(self.A.dtype) @ self.A @ self.B) * self.scale
         return out + delta.to(out.dtype)
 
 
@@ -59,11 +66,12 @@ class MultiDepthPromptContrastiveQLoRA(nn.Module):
             text_cfg.layer_types = text_cfg.layer_types[: int(n_layers)]
         if hasattr(cfg, "text_config"):
             cfg.text_config = text_cfg
+        dt = _compute_dtype()
         if quant4:
             bnb = BitsAndBytesConfig(
                 load_in_4bit=True,
                 bnb_4bit_quant_type="nf4",
-                bnb_4bit_compute_dtype=torch.bfloat16,
+                bnb_4bit_compute_dtype=dt,
             )
             self.backbone = AutoModel.from_pretrained(
                 model_name,
@@ -75,7 +83,7 @@ class MultiDepthPromptContrastiveQLoRA(nn.Module):
             self.backbone = AutoModel.from_pretrained(
                 model_name,
                 config=cfg,
-                dtype=torch.bfloat16,
+                dtype=dt,
             ).to("cuda")
         if grad_ckpt and hasattr(self.backbone, "gradient_checkpointing_enable"):
             self.backbone.gradient_checkpointing_enable()

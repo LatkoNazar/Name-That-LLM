@@ -7,6 +7,7 @@ isolating model-specific stylometric and linguistic residuals.
 from typing import Any, Optional, Sequence, Union
 import numpy as np
 import pandas as pd
+import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 from sklearn.base import BaseEstimator, TransformerMixin
 
@@ -114,3 +115,30 @@ class PromptCenteringTransformer(BaseEstimator, TransformerMixin):
         _, cluster_labels = connected_components(adjacency, directed=False)
 
         return self._center_by_groups(X_arr, cluster_labels)
+
+
+def dense_group_center(X: np.ndarray, groups: Sequence[Any]) -> np.ndarray:
+    """Subtract group mean from each row of a dense feature matrix."""
+    arr = np.asarray(X, dtype=np.float32)
+    means = pd.DataFrame(arr).groupby(np.asarray(groups)).transform("mean").to_numpy()
+    return (arr - means).astype(np.float32)
+
+
+def sparse_group_center(X: sp.spmatrix, groups: Sequence[Any]) -> sp.csr_matrix:
+    """Subtract group mean from each row of a sparse matrix."""
+    codes, _ = pd.factorize(pd.Series(groups))
+    n_rows = len(groups)
+    n_groups = int(codes.max()) + 1
+    G = sp.csr_matrix(
+        (np.ones(n_rows, dtype=np.float32), (np.arange(n_rows), codes)),
+        shape=(n_rows, n_groups),
+    )
+    inv_counts = sp.diags(1.0 / np.maximum(np.asarray(G.sum(axis=0)).ravel(), 1.0))
+    return (X - G @ (inv_counts @ (G.T @ X))).tocsr()
+
+
+def l2_normalize_rows(X: np.ndarray) -> np.ndarray:
+    """Row-wise L2 normalization safe against zero vectors."""
+    arr = np.asarray(X, dtype=np.float32)
+    norms = np.maximum(np.linalg.norm(arr, axis=1, keepdims=True), 1e-8)
+    return arr / norms
