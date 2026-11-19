@@ -99,6 +99,9 @@ def main():
     ap.add_argument("--lr2", type=float, default=6e-5)
     ap.add_argument("--supcon-w", type=float, default=0.25)
     ap.add_argument("--fam-w", type=float, default=0.30)
+    ap.add_argument("--bf16", action="store_true")
+    ap.add_argument("--no-grad-ckpt", action="store_true")
+    ap.add_argument("--tag", default="qlora")
     a = ap.parse_args()
 
     t0 = time.time()
@@ -119,7 +122,12 @@ def main():
     tok.padding_side = "right"
     collate = make_collate(tok, a.max_len)
 
-    model = MultiDepthPromptContrastiveQLoRA(model_name=a.model, n_layers=a.n_layers)
+    model = MultiDepthPromptContrastiveQLoRA(
+        model_name=a.model,
+        n_layers=a.n_layers,
+        quant4=not a.bf16,
+        grad_ckpt=not a.no_grad_ckpt,
+    )
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"Loaded {a.model} ({a.n_layers} layers, 4-bit QLoRA), trainable params: {trainable:,}")
 
@@ -155,24 +163,24 @@ def main():
         loss2 = train_epoch(model, tr_loader, opt2, sch2, a.grad_accum, a.supcon_w, a.fam_w, device, desc=f"S2 ep{ep}")
         p_val, ft_val = infer(model, val_loader, device)
         print(f"  Stage 2 Epoch {ep}: loss={loss2:.4f} elapsed={time.time()-t0:.0f}s")
-        rep = report(f"qlora_f{a.fold}_ep{ep}/singleton", y_all[val_idx], p_val, groups=prompts[val_idx], params=run_params)
+        rep = report(f"{a.tag}_f{a.fold}_ep{ep}/singleton", y_all[val_idx], p_val, groups=prompts[val_idx], params=run_params)
         if rep["ba"] > best_ba:
             best_ba = rep["ba"]
             best_p_val, best_ft_val = p_val, ft_val
             Path("artifacts/models").mkdir(parents=True, exist_ok=True)
-            torch.save(model.lora_state_dict(), f"artifacts/models/qlora_fold{a.fold}.pt")
+            torch.save(model.lora_state_dict(), f"artifacts/models/{a.tag}_fold{a.fold}.pt")
 
     _, ft_tr = infer(model, tr_eval_loader, device)
     prm = fit_two_way_gaussian(ft_tr, y_all[tr_idx], prompts[tr_idx], n_classes=18, d_max=128)
     lp_grp = score_two_way_gaussian(best_ft_val, prompts[val_idx], prm, T=2.5, iters=5, repel=True)
     p_grp = np.exp(lp_grp - lp_grp.max(1, keepdims=True))
     p_grp /= p_grp.sum(1, keepdims=True)
-    rep_g = report(f"qlora_f{a.fold}/grouped_wpca", y_all[val_idx], p_grp, groups=prompts[val_idx], params=run_params)
-    log_mlflow(f"qlora_f{a.fold}/grouped_wpca", run_params, rep_g)
+    rep_g = report(f"{a.tag}_f{a.fold}/grouped_wpca", y_all[val_idx], p_grp, groups=prompts[val_idx], params=run_params)
+    log_mlflow(f"{a.tag}_f{a.fold}/grouped_wpca", run_params, rep_g)
 
     Path("artifacts/features").mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
-        f"artifacts/features/qlora_fold{a.fold}_preds.npz",
+        f"artifacts/features/{a.tag}_fold{a.fold}_preds.npz",
         P_val=best_p_val,
         P_grp=p_grp,
         tr_feats=ft_tr.astype(np.float16),

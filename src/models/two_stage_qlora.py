@@ -48,40 +48,66 @@ class MultiDepthPromptContrastiveQLoRA(nn.Module):
         r: int = 16,
         alpha: int = 32,
         proj_dim: int = 256,
+        quant4: bool = True,
+        grad_ckpt: bool = True,
     ):
         super().__init__()
         cfg = AutoConfig.from_pretrained(model_name)
-        cfg.num_hidden_layers = int(n_layers)
-        if getattr(cfg, "layer_types", None):
-            cfg.layer_types = cfg.layer_types[: int(n_layers)]
-        bnb = BitsAndBytesConfig(
-            load_in_4bit=True,
-            bnb_4bit_quant_type="nf4",
-            bnb_4bit_compute_dtype=torch.bfloat16,
-        )
-        self.backbone = AutoModel.from_pretrained(
-            model_name,
-            config=cfg,
-            quantization_config=bnb,
-            device_map={"": 0},
-        )
-        if hasattr(self.backbone, "gradient_checkpointing_enable"):
+        text_cfg = getattr(cfg, "text_config", cfg)
+        text_cfg.num_hidden_layers = int(n_layers)
+        if getattr(text_cfg, "layer_types", None):
+            text_cfg.layer_types = text_cfg.layer_types[: int(n_layers)]
+        if hasattr(cfg, "text_config"):
+            cfg.text_config = text_cfg
+        if quant4:
+            bnb = BitsAndBytesConfig(
+                load_in_4bit=True,
+                bnb_4bit_quant_type="nf4",
+                bnb_4bit_compute_dtype=torch.bfloat16,
+            )
+            self.backbone = AutoModel.from_pretrained(
+                model_name,
+                config=cfg,
+                quantization_config=bnb,
+                device_map={"": 0},
+            )
+        else:
+            self.backbone = AutoModel.from_pretrained(
+                model_name,
+                config=cfg,
+                dtype=torch.bfloat16,
+            ).to("cuda")
+        if grad_ckpt and hasattr(self.backbone, "gradient_checkpointing_enable"):
             self.backbone.gradient_checkpointing_enable()
-        if hasattr(self.backbone, "enable_input_require_grads"):
+        if grad_ckpt and hasattr(self.backbone, "enable_input_require_grads"):
             self.backbone.enable_input_require_grads()
 
         for p in self.backbone.parameters():
             p.requires_grad = False
 
-        start_lora = min(4, n_layers - 1)
-        for li in range(start_lora, n_layers):
-            layer = self.backbone.layers[li]
-            for attr in ("q_proj", "k_proj", "v_proj", "o_proj"):
-                lin = getattr(layer.self_attn, attr)
-                setattr(layer.self_attn, attr, LoRALinear(lin, r=r, alpha=alpha))
+        lm = getattr(self.backbone, "language_model", self.backbone)
+        if hasattr(lm, "layers"):
+            start_lora = min(4, n_layers - 1)
+            for li in range(start_lora, n_layers):
+                layer = lm.layers[li]
+                for attr in ("q_proj", "k_proj", "v_proj", "o_proj"):
+                    if hasattr(layer.self_attn, attr):
+                        lin = getattr(layer.self_attn, attr)
+                        setattr(layer.self_attn, attr, LoRALinear(lin, r=r, alpha=alpha))
+            actual_layers = n_layers
+        elif hasattr(self.backbone, "encoder") and hasattr(self.backbone.encoder, "layer"):
+            enc_layers = self.backbone.encoder.layer
+            actual_layers = len(enc_layers)
+            for li in range(max(0, actual_layers // 2), actual_layers):
+                for p in enc_layers[li].parameters():
+                    p.requires_grad = True
+        else:
+            for p in self.backbone.parameters():
+                p.requires_grad = True
+            actual_layers = getattr(text_cfg, "num_hidden_layers", n_layers)
 
-        self.tap_layers = tuple(l for l in tap_layers if l < n_layers)
-        h = cfg.hidden_size
+        self.tap_layers = tuple(l for l in tap_layers if l <= actual_layers) or (actual_layers,)
+        h = text_cfg.hidden_size
         dev = next(self.backbone.parameters()).device
         self.layer_weights = nn.Parameter(torch.zeros(len(self.tap_layers), device=dev))
         self.attn_q = nn.Linear(h, 1, bias=False, device=dev)
@@ -96,7 +122,8 @@ class MultiDepthPromptContrastiveQLoRA(nn.Module):
         self.head_fam = nn.Linear(h * 2, len(FAMS), device=dev)
 
     def encode(self, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-        out = self.backbone(
+        lm = getattr(self.backbone, "language_model", self.backbone)
+        out = lm(
             input_ids=input_ids,
             attention_mask=attention_mask,
             output_hidden_states=True,
