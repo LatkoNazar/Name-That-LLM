@@ -1,0 +1,1000 @@
+{
+  "checkpoint_caveat": "Cached checkpoints selected their best epoch on the same outer validation fold. Quantities are exploratory.",
+  "variants": {
+    "qlora": {
+      "full": {
+        "ba": 0.48863286104896847,
+        "acc": 0.488699518340126,
+        "logloss": 1.4066151956246917,
+        "top3": 0.821044831419044,
+        "conf_mean": 0.48122299740538854,
+        "conf_wrong": 0.41000245295572973,
+        "recall": {
+          "claude-fable-5": 0.3087248322147651,
+          "claude-opus-4-6": 0.6333333333333333,
+          "claude-opus-4-8": 0.47333333333333333,
+          "claude-opus-5": 0.6533333333333333,
+          "claude-sonnet-5": 0.49333333333333335,
+          "gemini-3.1-pro-preview": 0.74,
+          "gemini-3.6-flash": 0.46,
+          "gemini-3.7-flash": 0.38666666666666666,
+          "gemini-3.8-flash": 0.4866666666666667,
+          "glm-5.3": 0.22666666666666666,
+          "glm-5.3-flash": 0.38666666666666666,
+          "gpt-5.5": 0.47333333333333333,
+          "gpt-5.6-luna": 0.4533333333333333,
+          "gpt-5.6-sol": 0.36,
+          "gpt-5.6-terra": 0.4,
+          "gpt-6-astra": 0.72,
+          "kimi-k3": 0.5133333333333333,
+          "qwen3.8-max": 0.6266666666666667
+        },
+        "family_ba": 0.6904537160658656,
+        "family_recall": {
+          "anthropic": 0.7917222963951935,
+          "google": 0.9783333333333334,
+          "moonshot": 0.41333333333333333,
+          "openai": 0.916,
+          "qwen": 0.52,
+          "zai": 0.5233333333333333
+        },
+        "within_family_acc": {
+          "anthropic": 0.6221628838451269,
+          "google": 0.5366666666666666,
+          "openai": 0.556,
+          "zai": 0.6033333333333334
+        },
+        "top_confusions": [
+          {
+            "n": 52,
+            "true": "gemini-3.7-flash",
+            "pred": "gemini-3.8-flash"
+          },
+          {
+            "n": 46,
+            "true": "gemini-3.8-flash",
+            "pred": "gemini-3.7-flash"
+          },
+          {
+            "n": 36,
+            "true": "gemini-3.6-flash",
+            "pred": "gemini-3.7-flash"
+          },
+          {
+            "n": 35,
+            "true": "glm-5.3",
+            "pred": "glm-5.3-flash"
+          },
+          {
+            "n": 30,
+            "true": "claude-fable-5",
+            "pred": "glm-5.3-flash"
+          },
+          {
+            "n": 29,
+            "true": "glm-5.3",
+            "pred": "claude-fable-5"
+          },
+          {
+            "n": 27,
+            "true": "gpt-5.6-sol",
+            "pred": "gpt-5.6-luna"
+          },
+          {
+            "n": 27,
+            "true": "glm-5.3-flash",
+            "pred": "glm-5.3"
+          }
+        ],
+        "within_family_ba": {
+          "anthropic": 0.6221744966442952,
+          "google": 0.5366666666666666,
+          "zai": 0.6033333333333333,
+          "openai": 0.556
+        },
+        "fold_ba": {
+          "0": 0.48026819923371655,
+          "1": 0.5240740740740741,
+          "2": 0.4925925925925925,
+          "3": 0.4722222222222222,
+          "4": 0.4740740740740741
+        }
+      },
+      "matched": {
+        "ba": 0.4855278794133283,
+        "acc": 0.48333333333333334,
+        "logloss": 1.4533813808418943,
+        "top3": 0.8166666666666667,
+        "conf_mean": 0.4714165136218071,
+        "conf_wrong": 0.42229414149638145,
+        "recall": {
+          "claude-fable-5": 0.6111111111111112,
+          "claude-opus-4-6": 0.7272727272727273,
+          "claude-opus-4-8": 0.5238095238095238,
+          "claude-opus-5": 0.5882352941176471,
+          "claude-sonnet-5": 0.6153846153846154,
+          "gemini-3.1-pro-preview": 0.6428571428571429,
+          "gemini-3.6-flash": 0.3125,
+          "gemini-3.7-flash": 0.35,
+          "gemini-3.8-flash": 0.42105263157894735,
+          "glm-5.3": 0.1875,
+          "glm-5.3-flash": 0.4117647058823529,
+          "gpt-5.5": 0.5555555555555556,
+          "gpt-5.6-luna": 0.29411764705882354,
+          "gpt-5.6-sol": 0.3333333333333333,
+          "gpt-5.6-terra": 0.38461538461538464,
+          "gpt-6-astra": 0.6470588235294118,
+          "kimi-k3": 0.5333333333333333,
+          "qwen3.8-max": 0.6
+        },
+        "family_ba": 0.6667027922988652,
+        "family_recall": {
+          "anthropic": 0.8709677419354839,
+          "google": 0.9565217391304348,
+          "moonshot": 0.26666666666666666,
+          "openai": 0.9,
+          "qwen": 0.4,
+          "zai": 0.6060606060606061
+        },
+        "within_family_acc": {
+          "anthropic": 0.6236559139784946,
+          "google": 0.43478260869565216,
+          "openai": 0.5375,
+          "zai": 0.5454545454545454
+        },
+        "top_confusions": [
+          {
+            "n": 8,
+            "true": "glm-5.3",
+            "pred": "glm-5.3-flash"
+          },
+          {
+            "n": 6,
+            "true": "gemini-3.7-flash",
+            "pred": "gemini-3.8-flash"
+          },
+          {
+            "n": 6,
+            "true": "gemini-3.6-flash",
+            "pred": "gemini-3.7-flash"
+          },
+          {
+            "n": 5,
+            "true": "gpt-5.6-terra",
+            "pred": "gpt-5.6-sol"
+          },
+          {
+            "n": 4,
+            "true": "gpt-5.6-sol",
+            "pred": "gpt-5.6-luna"
+          },
+          {
+            "n": 4,
+            "true": "gpt-5.6-luna",
+            "pred": "gpt-6-astra"
+          },
+          {
+            "n": 4,
+            "true": "gemini-3.8-flash",
+            "pred": "gemini-3.7-flash"
+          },
+          {
+            "n": 4,
+            "true": "gemini-3.8-flash",
+            "pred": "gemini-3.6-flash"
+          }
+        ],
+        "within_family_ba": {
+          "anthropic": 0.6303787715552421,
+          "google": 0.44410244360902257,
+          "zai": 0.5422794117647058,
+          "openai": 0.5264655605832076
+        },
+        "fold_ba": {
+          "0": 0.4246498599439775,
+          "1": 0.5705882352941176,
+          "2": 0.5249999999999999,
+          "3": 0.5188271604938272,
+          "4": 0.5148148148148147
+        }
+      },
+      "mlflow_run": "cbe513e11b864d6498e62a5882d69f28"
+    },
+    "deberta_large": {
+      "full": {
+        "ba": 0.16309470544369875,
+        "acc": 0.16302334197851057,
+        "logloss": 2.672249996371216,
+        "top3": 0.39792515746572804,
+        "conf_mean": 0.09753483265262924,
+        "conf_wrong": 0.09612973294278171,
+        "recall": {
+          "claude-fable-5": 0.35570469798657717,
+          "claude-opus-4-6": 0.09333333333333334,
+          "claude-opus-4-8": 0.006666666666666667,
+          "claude-opus-5": 0.14,
+          "claude-sonnet-5": 0.0,
+          "gemini-3.1-pro-preview": 0.72,
+          "gemini-3.6-flash": 0.32666666666666666,
+          "gemini-3.7-flash": 0.04666666666666667,
+          "gemini-3.8-flash": 0.18666666666666668,
+          "glm-5.3": 0.24,
+          "glm-5.3-flash": 0.32666666666666666,
+          "gpt-5.5": 0.02,
+          "gpt-5.6-luna": 0.07333333333333333,
+          "gpt-5.6-sol": 0.12,
+          "gpt-5.6-terra": 0.02666666666666667,
+          "gpt-6-astra": 0.05333333333333334,
+          "kimi-k3": 0.17333333333333334,
+          "qwen3.8-max": 0.02666666666666667
+        },
+        "family_ba": 0.3670520694259012,
+        "family_recall": {
+          "anthropic": 0.7343124165554072,
+          "google": 0.84,
+          "moonshot": 0.0,
+          "openai": 0.628,
+          "qwen": 0.0,
+          "zai": 0.0
+        },
+        "within_family_acc": {
+          "anthropic": 0.27369826435246997,
+          "google": 0.37,
+          "openai": 0.2826666666666667,
+          "zai": 0.49
+        },
+        "top_confusions": [
+          {
+            "n": 68,
+            "true": "gemini-3.6-flash",
+            "pred": "gemini-3.1-pro-preview"
+          },
+          {
+            "n": 57,
+            "true": "claude-opus-5",
+            "pred": "glm-5.3-flash"
+          },
+          {
+            "n": 55,
+            "true": "gpt-5.5",
+            "pred": "glm-5.3"
+          },
+          {
+            "n": 54,
+            "true": "claude-fable-5",
+            "pred": "glm-5.3-flash"
+          },
+          {
+            "n": 51,
+            "true": "claude-opus-4-6",
+            "pred": "claude-fable-5"
+          },
+          {
+            "n": 50,
+            "true": "glm-5.3",
+            "pred": "glm-5.3-flash"
+          },
+          {
+            "n": 48,
+            "true": "claude-sonnet-5",
+            "pred": "claude-fable-5"
+          },
+          {
+            "n": 47,
+            "true": "gemini-3.7-flash",
+            "pred": "gemini-3.1-pro-preview"
+          }
+        ],
+        "within_family_ba": {
+          "anthropic": 0.27446085011185684,
+          "google": 0.37,
+          "zai": 0.49,
+          "openai": 0.28266666666666673
+        },
+        "fold_ba": {
+          "0": 0.15223499361430398,
+          "1": 0.1925925925925926,
+          "2": 0.15185185185185182,
+          "3": 0.16296296296296295,
+          "4": 0.15555555555555556
+        }
+      },
+      "matched": {
+        "ba": 0.16461839697778813,
+        "acc": 0.15333333333333332,
+        "logloss": 2.6869585023461284,
+        "top3": 0.37666666666666665,
+        "conf_mean": 0.09655671015381813,
+        "conf_wrong": 0.09540118300539302,
+        "recall": {
+          "claude-fable-5": 0.3888888888888889,
+          "claude-opus-4-6": 0.18181818181818182,
+          "claude-opus-4-8": 0.047619047619047616,
+          "claude-opus-5": 0.058823529411764705,
+          "claude-sonnet-5": 0.0,
+          "gemini-3.1-pro-preview": 0.6428571428571429,
+          "gemini-3.6-flash": 0.25,
+          "gemini-3.7-flash": 0.05,
+          "gemini-3.8-flash": 0.21052631578947367,
+          "glm-5.3": 0.1875,
+          "glm-5.3-flash": 0.35294117647058826,
+          "gpt-5.5": 0.0,
+          "gpt-5.6-luna": 0.0,
+          "gpt-5.6-sol": 0.2,
+          "gpt-5.6-terra": 0.0,
+          "gpt-6-astra": 0.058823529411764705,
+          "kimi-k3": 0.13333333333333333,
+          "qwen3.8-max": 0.2
+        },
+        "family_ba": 0.35950794763908367,
+        "family_recall": {
+          "anthropic": 0.7849462365591398,
+          "google": 0.7971014492753623,
+          "moonshot": 0.0,
+          "openai": 0.575,
+          "qwen": 0.0,
+          "zai": 0.0
+        },
+        "within_family_acc": {
+          "anthropic": 0.2903225806451613,
+          "google": 0.3188405797101449,
+          "openai": 0.275,
+          "zai": 0.45454545454545453
+        },
+        "top_confusions": [
+          {
+            "n": 10,
+            "true": "claude-sonnet-5",
+            "pred": "claude-fable-5"
+          },
+          {
+            "n": 8,
+            "true": "kimi-k3",
+            "pred": "glm-5.3"
+          },
+          {
+            "n": 8,
+            "true": "gpt-5.5",
+            "pred": "glm-5.3"
+          },
+          {
+            "n": 8,
+            "true": "claude-opus-4-8",
+            "pred": "claude-fable-5"
+          },
+          {
+            "n": 7,
+            "true": "gpt-6-astra",
+            "pred": "glm-5.3-flash"
+          },
+          {
+            "n": 7,
+            "true": "glm-5.3-flash",
+            "pred": "claude-fable-5"
+          },
+          {
+            "n": 7,
+            "true": "gemini-3.6-flash",
+            "pred": "gemini-3.1-pro-preview"
+          },
+          {
+            "n": 6,
+            "true": "gpt-5.6-luna",
+            "pred": "glm-5.3-flash"
+          }
+        ],
+        "within_family_ba": {
+          "anthropic": 0.2980744745450628,
+          "google": 0.34748590225563913,
+          "zai": 0.4522058823529412,
+          "openai": 0.2847159376571141
+        },
+        "fold_ba": {
+          "0": 0.2,
+          "1": 0.10392156862745097,
+          "2": 0.11358024691358026,
+          "3": 0.1638888888888889,
+          "4": 0.28148148148148144
+        }
+      },
+      "mlflow_run": "fa5c047b0e3640dab6c3f171c9f3c688"
+    },
+    "glm_edge": {
+      "full": {
+        "ba": 0.43749937857320415,
+        "acc": 0.43756947017413855,
+        "logloss": 1.5209592512087273,
+        "top3": 0.7891811782141533,
+        "conf_mean": 0.4547271457158799,
+        "conf_wrong": 0.3952664261946408,
+        "recall": {
+          "claude-fable-5": 0.2483221476510067,
+          "claude-opus-4-6": 0.6266666666666667,
+          "claude-opus-4-8": 0.4533333333333333,
+          "claude-opus-5": 0.5333333333333333,
+          "claude-sonnet-5": 0.48,
+          "gemini-3.1-pro-preview": 0.72,
+          "gemini-3.6-flash": 0.37333333333333335,
+          "gemini-3.7-flash": 0.3933333333333333,
+          "gemini-3.8-flash": 0.4666666666666667,
+          "glm-5.3": 0.23333333333333334,
+          "glm-5.3-flash": 0.3,
+          "gpt-5.5": 0.4066666666666667,
+          "gpt-5.6-luna": 0.3333333333333333,
+          "gpt-5.6-sol": 0.3466666666666667,
+          "gpt-5.6-terra": 0.3466666666666667,
+          "gpt-6-astra": 0.6666666666666666,
+          "kimi-k3": 0.4666666666666667,
+          "qwen3.8-max": 0.48
+        },
+        "family_ba": 0.643061266874351,
+        "family_recall": {
+          "anthropic": 0.7757009345794392,
+          "google": 0.97,
+          "moonshot": 0.36666666666666664,
+          "openai": 0.8893333333333333,
+          "qwen": 0.36666666666666664,
+          "zai": 0.49
+        },
+        "within_family_acc": {
+          "anthropic": 0.5781041388518025,
+          "google": 0.505,
+          "openai": 0.512,
+          "zai": 0.5666666666666667
+        },
+        "top_confusions": [
+          {
+            "n": 50,
+            "true": "gemini-3.6-flash",
+            "pred": "gemini-3.7-flash"
+          },
+          {
+            "n": 46,
+            "true": "gemini-3.8-flash",
+            "pred": "gemini-3.7-flash"
+          },
+          {
+            "n": 39,
+            "true": "gemini-3.7-flash",
+            "pred": "gemini-3.8-flash"
+          },
+          {
+            "n": 35,
+            "true": "glm-5.3-flash",
+            "pred": "glm-5.3"
+          },
+          {
+            "n": 35,
+            "true": "claude-fable-5",
+            "pred": "glm-5.3"
+          },
+          {
+            "n": 34,
+            "true": "glm-5.3",
+            "pred": "claude-fable-5"
+          },
+          {
+            "n": 31,
+            "true": "gemini-3.7-flash",
+            "pred": "gemini-3.6-flash"
+          },
+          {
+            "n": 30,
+            "true": "gpt-5.6-terra",
+            "pred": "gpt-5.6-sol"
+          }
+        ],
+        "within_family_ba": {
+          "anthropic": 0.578102908277405,
+          "google": 0.505,
+          "zai": 0.5666666666666667,
+          "openai": 0.512
+        },
+        "fold_ba": {
+          "0": 0.4579182630906769,
+          "1": 0.4592592592592592,
+          "2": 0.44074074074074077,
+          "3": 0.40370370370370373,
+          "4": 0.4259259259259259
+        }
+      },
+      "matched": {
+        "ba": 0.3991771909148071,
+        "acc": 0.4033333333333333,
+        "logloss": 1.6057557579994937,
+        "top3": 0.76,
+        "conf_mean": 0.44063990597923597,
+        "conf_wrong": 0.3872808652550149,
+        "recall": {
+          "claude-fable-5": 0.4444444444444444,
+          "claude-opus-4-6": 0.7272727272727273,
+          "claude-opus-4-8": 0.42857142857142855,
+          "claude-opus-5": 0.35294117647058826,
+          "claude-sonnet-5": 0.6153846153846154,
+          "gemini-3.1-pro-preview": 0.5,
+          "gemini-3.6-flash": 0.3125,
+          "gemini-3.7-flash": 0.45,
+          "gemini-3.8-flash": 0.3157894736842105,
+          "glm-5.3": 0.25,
+          "glm-5.3-flash": 0.35294117647058826,
+          "gpt-5.5": 0.3888888888888889,
+          "gpt-5.6-luna": 0.35294117647058826,
+          "gpt-5.6-sol": 0.26666666666666666,
+          "gpt-5.6-terra": 0.23076923076923078,
+          "gpt-6-astra": 0.5294117647058824,
+          "kimi-k3": 0.26666666666666666,
+          "qwen3.8-max": 0.4
+        },
+        "family_ba": 0.5963950514967346,
+        "family_recall": {
+          "anthropic": 0.8172043010752689,
+          "google": 0.9710144927536232,
+          "moonshot": 0.2,
+          "openai": 0.875,
+          "qwen": 0.2,
+          "zai": 0.5151515151515151
+        },
+        "within_family_acc": {
+          "anthropic": 0.5913978494623656,
+          "google": 0.42028985507246375,
+          "openai": 0.475,
+          "zai": 0.5454545454545454
+        },
+        "top_confusions": [
+          {
+            "n": 8,
+            "true": "gemini-3.8-flash",
+            "pred": "gemini-3.7-flash"
+          },
+          {
+            "n": 7,
+            "true": "gemini-3.6-flash",
+            "pred": "gemini-3.7-flash"
+          },
+          {
+            "n": 5,
+            "true": "gpt-5.6-terra",
+            "pred": "gpt-5.6-sol"
+          },
+          {
+            "n": 4,
+            "true": "gpt-5.6-luna",
+            "pred": "gpt-5.6-terra"
+          },
+          {
+            "n": 4,
+            "true": "gpt-5.6-luna",
+            "pred": "gpt-5.6-sol"
+          },
+          {
+            "n": 4,
+            "true": "gpt-5.5",
+            "pred": "kimi-k3"
+          },
+          {
+            "n": 4,
+            "true": "glm-5.3",
+            "pred": "glm-5.3-flash"
+          },
+          {
+            "n": 4,
+            "true": "gemini-3.7-flash",
+            "pred": "gemini-3.8-flash"
+          }
+        ],
+        "within_family_ba": {
+          "anthropic": 0.602564755505932,
+          "google": 0.42023026315789475,
+          "zai": 0.5441176470588236,
+          "openai": 0.4579185520361991
+        },
+        "fold_ba": {
+          "0": 0.3682072829131653,
+          "1": 0.3852941176470588,
+          "2": 0.5151234567901235,
+          "3": 0.46234567901234563,
+          "4": 0.499074074074074
+        }
+      },
+      "mlflow_run": "cd37663c6b684d5ab5a4cd9ad8940714"
+    },
+    "equal_checkpoint_blend": {
+      "full": {
+        "ba": 0.48233656475267217,
+        "acc": 0.482400889218229,
+        "logloss": 1.4590127280866612,
+        "top3": 0.8228973693960726,
+        "conf_mean": 0.35988522642261905,
+        "conf_wrong": 0.3038813630942015,
+        "recall": {
+          "claude-fable-5": 0.3087248322147651,
+          "claude-opus-4-6": 0.62,
+          "claude-opus-4-8": 0.43333333333333335,
+          "claude-opus-5": 0.5866666666666667,
+          "claude-sonnet-5": 0.5,
+          "gemini-3.1-pro-preview": 0.7666666666666667,
+          "gemini-3.6-flash": 0.47333333333333333,
+          "gemini-3.7-flash": 0.3333333333333333,
+          "gemini-3.8-flash": 0.5133333333333333,
+          "glm-5.3": 0.2733333333333333,
+          "glm-5.3-flash": 0.3466666666666667,
+          "gpt-5.5": 0.47333333333333333,
+          "gpt-5.6-luna": 0.3933333333333333,
+          "gpt-5.6-sol": 0.44666666666666666,
+          "gpt-5.6-terra": 0.3466666666666667,
+          "gpt-6-astra": 0.7466666666666667,
+          "kimi-k3": 0.5266666666666666,
+          "qwen3.8-max": 0.5933333333333334
+        },
+        "family_ba": 0.6466251298026998,
+        "family_recall": {
+          "anthropic": 0.8130841121495327,
+          "google": 0.9833333333333333,
+          "moonshot": 0.34,
+          "openai": 0.94,
+          "qwen": 0.32666666666666666,
+          "zai": 0.4766666666666667
+        },
+        "within_family_acc": {
+          "anthropic": 0.6141522029372497,
+          "google": 0.53,
+          "openai": 0.5546666666666666,
+          "zai": 0.5933333333333334
+        },
+        "top_confusions": [
+          {
+            "n": 53,
+            "true": "gemini-3.7-flash",
+            "pred": "gemini-3.8-flash"
+          },
+          {
+            "n": 40,
+            "true": "gpt-5.6-terra",
+            "pred": "gpt-5.6-sol"
+          },
+          {
+            "n": 37,
+            "true": "gemini-3.8-flash",
+            "pred": "gemini-3.7-flash"
+          },
+          {
+            "n": 37,
+            "true": "gemini-3.6-flash",
+            "pred": "gemini-3.7-flash"
+          },
+          {
+            "n": 36,
+            "true": "glm-5.3",
+            "pred": "claude-fable-5"
+          },
+          {
+            "n": 35,
+            "true": "glm-5.3-flash",
+            "pred": "glm-5.3"
+          },
+          {
+            "n": 35,
+            "true": "glm-5.3",
+            "pred": "glm-5.3-flash"
+          },
+          {
+            "n": 34,
+            "true": "claude-fable-5",
+            "pred": "glm-5.3"
+          }
+        ],
+        "within_family_ba": {
+          "anthropic": 0.6142460850111857,
+          "google": 0.53,
+          "zai": 0.5933333333333333,
+          "openai": 0.5546666666666666
+        },
+        "fold_ba": {
+          "0": 0.472860791826309,
+          "1": 0.5240740740740741,
+          "2": 0.49074074074074076,
+          "3": 0.4444444444444444,
+          "4": 0.47962962962962963
+        }
+      },
+      "matched": {
+        "ba": 0.46358167928085375,
+        "acc": 0.4666666666666667,
+        "logloss": 1.5094642936178029,
+        "top3": 0.7933333333333333,
+        "conf_mean": 0.3468878811345785,
+        "conf_wrong": 0.3037268092799669,
+        "recall": {
+          "claude-fable-5": 0.6111111111111112,
+          "claude-opus-4-6": 0.7272727272727273,
+          "claude-opus-4-8": 0.5238095238095238,
+          "claude-opus-5": 0.5294117647058824,
+          "claude-sonnet-5": 0.6153846153846154,
+          "gemini-3.1-pro-preview": 0.5,
+          "gemini-3.6-flash": 0.375,
+          "gemini-3.7-flash": 0.35,
+          "gemini-3.8-flash": 0.42105263157894735,
+          "glm-5.3": 0.25,
+          "glm-5.3-flash": 0.35294117647058826,
+          "gpt-5.5": 0.6111111111111112,
+          "gpt-5.6-luna": 0.23529411764705882,
+          "gpt-5.6-sol": 0.6,
+          "gpt-5.6-terra": 0.15384615384615385,
+          "gpt-6-astra": 0.5882352941176471,
+          "kimi-k3": 0.4,
+          "qwen3.8-max": 0.5
+        },
+        "family_ba": 0.601740671086744,
+        "family_recall": {
+          "anthropic": 0.8709677419354839,
+          "google": 0.9565217391304348,
+          "moonshot": 0.2,
+          "openai": 0.9375,
+          "qwen": 0.1,
+          "zai": 0.5454545454545454
+        },
+        "within_family_acc": {
+          "anthropic": 0.6021505376344086,
+          "google": 0.43478260869565216,
+          "openai": 0.525,
+          "zai": 0.5454545454545454
+        },
+        "top_confusions": [
+          {
+            "n": 9,
+            "true": "gpt-5.6-terra",
+            "pred": "gpt-5.6-sol"
+          },
+          {
+            "n": 7,
+            "true": "glm-5.3",
+            "pred": "glm-5.3-flash"
+          },
+          {
+            "n": 6,
+            "true": "gemini-3.8-flash",
+            "pred": "gemini-3.7-flash"
+          },
+          {
+            "n": 6,
+            "true": "gemini-3.7-flash",
+            "pred": "gemini-3.8-flash"
+          },
+          {
+            "n": 6,
+            "true": "gemini-3.6-flash",
+            "pred": "gemini-3.7-flash"
+          },
+          {
+            "n": 4,
+            "true": "gpt-5.6-luna",
+            "pred": "gpt-6-astra"
+          },
+          {
+            "n": 4,
+            "true": "gemini-3.7-flash",
+            "pred": "gemini-3.6-flash"
+          },
+          {
+            "n": 4,
+            "true": "gemini-3.1-pro-preview",
+            "pred": "gemini-3.6-flash"
+          }
+        ],
+        "within_family_ba": {
+          "anthropic": 0.612509059567883,
+          "google": 0.4371710526315789,
+          "zai": 0.5404411764705883,
+          "openai": 0.5085470085470085
+        },
+        "fold_ba": {
+          "0": 0.45154061624649855,
+          "1": 0.5166666666666666,
+          "2": 0.5518518518518518,
+          "3": 0.4108024691358025,
+          "4": 0.5212962962962963
+        }
+      },
+      "mlflow_run": "6b5b8db2e4454e00a6d5cb36db67bb54"
+    },
+    "mixed_with_frozen": {
+      "full": {
+        "ba": 0.5152920705940841,
+        "acc": 0.5153760652093368,
+        "logloss": 1.5674253453285525,
+        "top3": 0.8417932567617636,
+        "conf_mean": 0.28420408823096377,
+        "conf_wrong": 0.2390393870044088,
+        "recall": {
+          "claude-fable-5": 0.28859060402684567,
+          "claude-opus-4-6": 0.66,
+          "claude-opus-4-8": 0.44666666666666666,
+          "claude-opus-5": 0.6866666666666666,
+          "claude-sonnet-5": 0.5466666666666666,
+          "gemini-3.1-pro-preview": 0.84,
+          "gemini-3.6-flash": 0.56,
+          "gemini-3.7-flash": 0.3933333333333333,
+          "gemini-3.8-flash": 0.5533333333333333,
+          "glm-5.3": 0.29333333333333333,
+          "glm-5.3-flash": 0.34,
+          "gpt-5.5": 0.52,
+          "gpt-5.6-luna": 0.47333333333333333,
+          "gpt-5.6-sol": 0.4,
+          "gpt-5.6-terra": 0.4066666666666667,
+          "gpt-6-astra": 0.76,
+          "kimi-k3": 0.5,
+          "qwen3.8-max": 0.6066666666666667
+        },
+        "family_ba": 0.600924862780003,
+        "family_recall": {
+          "anthropic": 0.9118825100133512,
+          "google": 0.9883333333333333,
+          "moonshot": 0.24,
+          "openai": 0.9653333333333334,
+          "qwen": 0.19333333333333333,
+          "zai": 0.30666666666666664
+        },
+        "within_family_acc": {
+          "anthropic": 0.6515353805073432,
+          "google": 0.5916666666666667,
+          "openai": 0.5893333333333334,
+          "zai": 0.6
+        },
+        "top_confusions": [
+          {
+            "n": 53,
+            "true": "gemini-3.7-flash",
+            "pred": "gemini-3.8-flash"
+          },
+          {
+            "n": 38,
+            "true": "glm-5.3-flash",
+            "pred": "glm-5.3"
+          },
+          {
+            "n": 35,
+            "true": "gpt-5.6-terra",
+            "pred": "gpt-5.6-sol"
+          },
+          {
+            "n": 35,
+            "true": "gemini-3.8-flash",
+            "pred": "gemini-3.7-flash"
+          },
+          {
+            "n": 31,
+            "true": "glm-5.3",
+            "pred": "glm-5.3-flash"
+          },
+          {
+            "n": 31,
+            "true": "claude-fable-5",
+            "pred": "glm-5.3-flash"
+          },
+          {
+            "n": 29,
+            "true": "glm-5.3",
+            "pred": "claude-fable-5"
+          },
+          {
+            "n": 29,
+            "true": "gemini-3.6-flash",
+            "pred": "gemini-3.7-flash"
+          }
+        ],
+        "within_family_ba": {
+          "anthropic": 0.6515615212527963,
+          "google": 0.5916666666666667,
+          "zai": 0.6,
+          "openai": 0.5893333333333334
+        },
+        "fold_ba": {
+          "0": 0.5042145593869731,
+          "1": 0.5592592592592592,
+          "2": 0.5203703703703703,
+          "3": 0.48888888888888893,
+          "4": 0.5037037037037037
+        }
+      },
+      "matched": {
+        "ba": 0.501125030704494,
+        "acc": 0.5033333333333333,
+        "logloss": 1.5978833606765297,
+        "top3": 0.8233333333333334,
+        "conf_mean": 0.2758419339095744,
+        "conf_wrong": 0.2374607909396197,
+        "recall": {
+          "claude-fable-5": 0.5555555555555556,
+          "claude-opus-4-6": 0.7272727272727273,
+          "claude-opus-4-8": 0.5238095238095238,
+          "claude-opus-5": 0.5882352941176471,
+          "claude-sonnet-5": 0.6538461538461539,
+          "gemini-3.1-pro-preview": 0.6428571428571429,
+          "gemini-3.6-flash": 0.4375,
+          "gemini-3.7-flash": 0.45,
+          "gemini-3.8-flash": 0.47368421052631576,
+          "glm-5.3": 0.1875,
+          "glm-5.3-flash": 0.4117647058823529,
+          "gpt-5.5": 0.5555555555555556,
+          "gpt-5.6-luna": 0.29411764705882354,
+          "gpt-5.6-sol": 0.5333333333333333,
+          "gpt-5.6-terra": 0.15384615384615385,
+          "gpt-6-astra": 0.7647058823529411,
+          "kimi-k3": 0.4666666666666667,
+          "qwen3.8-max": 0.6
+        },
+        "family_ba": 0.5708187237026648,
+        "family_recall": {
+          "anthropic": 0.9247311827956989,
+          "google": 0.9710144927536232,
+          "moonshot": 0.13333333333333333,
+          "openai": 0.9625,
+          "qwen": 0.1,
+          "zai": 0.3333333333333333
+        },
+        "within_family_acc": {
+          "anthropic": 0.6559139784946236,
+          "google": 0.5217391304347826,
+          "openai": 0.55,
+          "zai": 0.5151515151515151
+        },
+        "top_confusions": [
+          {
+            "n": 9,
+            "true": "gpt-5.6-terra",
+            "pred": "gpt-5.6-sol"
+          },
+          {
+            "n": 5,
+            "true": "glm-5.3",
+            "pred": "glm-5.3-flash"
+          },
+          {
+            "n": 5,
+            "true": "gemini-3.7-flash",
+            "pred": "gemini-3.8-flash"
+          },
+          {
+            "n": 5,
+            "true": "gemini-3.6-flash",
+            "pred": "gemini-3.8-flash"
+          },
+          {
+            "n": 4,
+            "true": "gpt-5.6-luna",
+            "pred": "gpt-6-astra"
+          },
+          {
+            "n": 4,
+            "true": "gpt-5.6-luna",
+            "pred": "gpt-5.6-terra"
+          },
+          {
+            "n": 4,
+            "true": "glm-5.3-flash",
+            "pred": "glm-5.3"
+          },
+          {
+            "n": 4,
+            "true": "gemini-3.8-flash",
+            "pred": "gemini-3.7-flash"
+          }
+        ],
+        "within_family_ba": {
+          "anthropic": 0.6689513101277808,
+          "google": 0.5266682330827067,
+          "zai": 0.5128676470588236,
+          "openai": 0.5289391654097535
+        },
+        "fold_ba": {
+          "0": 0.4564425770308123,
+          "1": 0.5627450980392157,
+          "2": 0.5731481481481482,
+          "3": 0.4759259259259259,
+          "4": 0.5351851851851851
+        }
+      },
+      "mlflow_run": "25da6dba5235499096461745e79b30cd"
+    }
+  }
+}

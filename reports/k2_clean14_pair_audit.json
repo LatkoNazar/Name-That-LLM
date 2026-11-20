@@ -1,0 +1,33 @@
+{
+  "draws": 20,
+  "folds": 5,
+  "cap18": {
+    "true_pairs": 3000,
+    "target_true_pairs": 56,
+    "clusters": 1155,
+    "rows_in_clusters_gt2": 5415,
+    "pairs": 292,
+    "correct_pairs": 292,
+    "rows": 6000,
+    "true_pairs_in_same_cluster": 2967,
+    "target_correct_pairs": 6,
+    "pair_precision": 1.0,
+    "pair_recall": 0.09733333333333333,
+    "same_cluster_recall": 0.989
+  },
+  "cap2": {
+    "true_pairs": 3000,
+    "target_true_pairs": 56,
+    "clusters": 3013,
+    "rows_in_clusters_gt2": 0,
+    "pairs": 2987,
+    "correct_pairs": 2944,
+    "rows": 6000,
+    "true_pairs_in_same_cluster": 2944,
+    "target_correct_pairs": 56,
+    "pair_precision": 0.9856042852360227,
+    "pair_recall": 0.9813333333333333,
+    "same_cluster_recall": 0.9813333333333333
+  },
+  "mlflow_run": "cb94cc9f4a65484087b347c05d0b6fb5"
+}

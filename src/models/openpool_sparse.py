@@ -106,7 +106,7 @@ class OpenPoolSparseModel:
         Xc = self.char_vec_.transform(texts)
         return sp.hstack([Xw, Xc], format="csr")
 
-    def fit_classifiers(self, X_tr: sp.csr_matrix, y_tr: np.ndarray) -> "OpenPoolSparseModel":
+    def fit_global_classifier(self, X_tr: sp.csr_matrix, y_tr: np.ndarray) -> "OpenPoolSparseModel":
         X_fit = sp.vstack([self.X_op_, X_tr], format="csr")
         y_fit = np.concatenate([self.y_op_, y_tr])
         sw = np.concatenate(
@@ -120,7 +120,10 @@ class OpenPoolSparseModel:
         ).fit(X_fit, y_fit, sample_weight=sw)
         del X_fit
         gc.collect()
+        return self
 
+    def fit_classifiers(self, X_tr: sp.csr_matrix, y_tr: np.ndarray) -> "OpenPoolSparseModel":
+        self.fit_global_classifier(X_tr, y_tr)
         self.spec_models_ = {}
         for name, members in CONFUSION_GROUP_SPECS:
             ids = [LABEL_TO_ID[m] for m in members]
@@ -151,8 +154,11 @@ class OpenPoolSparseModel:
             gc.collect()
         return self
 
+    def predict_global(self, X_val: sp.csr_matrix) -> np.ndarray:
+        return log_softmax(self.global_svc_.decision_function(X_val) * 1.8, axis=1).astype(np.float32)
+
     def predict(self, X_val: sp.csr_matrix) -> Tuple[np.ndarray, Dict[str, np.ndarray]]:
-        lp_global = log_softmax(self.global_svc_.decision_function(X_val) * 1.8, axis=1).astype(np.float32)
+        lp_global = self.predict_global(X_val)
         spec_probs: Dict[str, np.ndarray] = {}
         for name, (k_c, lr, svc) in self.spec_models_.items():
             p_lr = lr.predict_proba(X_val)

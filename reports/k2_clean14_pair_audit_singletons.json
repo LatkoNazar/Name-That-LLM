@@ -1,0 +1,34 @@
+{
+  "draws": 20,
+  "folds": 5,
+  "singleton_prompt_percent": 20,
+  "cap18": {
+    "true_pairs": 2400,
+    "target_true_pairs": 46,
+    "clusters": 1072,
+    "rows_in_clusters_gt2": 4896,
+    "pairs": 248,
+    "correct_pairs": 242,
+    "rows": 5400,
+    "true_pairs_in_same_cluster": 2373,
+    "target_correct_pairs": 6,
+    "pair_precision": 0.9758064516129032,
+    "pair_recall": 0.10083333333333333,
+    "same_cluster_recall": 0.98875
+  },
+  "cap2": {
+    "true_pairs": 2400,
+    "target_true_pairs": 46,
+    "clusters": 2789,
+    "rows_in_clusters_gt2": 0,
+    "pairs": 2611,
+    "correct_pairs": 2346,
+    "target_correct_pairs": 46,
+    "rows": 5400,
+    "true_pairs_in_same_cluster": 2346,
+    "pair_precision": 0.8985063194178475,
+    "pair_recall": 0.9775,
+    "same_cluster_recall": 0.9775
+  },
+  "mlflow_run": "c7793c050bca4f19a68d1e65f8938f32"
+}

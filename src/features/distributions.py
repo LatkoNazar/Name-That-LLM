@@ -428,6 +428,7 @@ def extract_multidepth_hidden_states(
     device: str = "cuda",
     truncate_layers: int = None,
     quant4: bool = False,
+    revision: str = None,
 ) -> dict:
     """Extract mean-pooled intermediate hidden states at specified transformer depths.
 
@@ -439,16 +440,19 @@ def extract_multidepth_hidden_states(
 
     print(f"Extracting Multi-Depth Hidden States {layers} from {model_name} on {device}...")
     t0 = time.time()
-    tok = AutoTokenizer.from_pretrained(model_name)
+    tok = AutoTokenizer.from_pretrained(model_name, revision=revision)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
     tok.padding_side = "right"
 
-    kw = {"dtype": torch.bfloat16 if torch.cuda.is_available() else torch.float32}
+    kw = {
+        "dtype": torch.bfloat16 if quant4 or torch.device(device).type == "cuda" else torch.float32,
+        "revision": revision,
+    }
     if truncate_layers is not None:
         from transformers import AutoConfig
 
-        cfg = AutoConfig.from_pretrained(model_name)
+        cfg = AutoConfig.from_pretrained(model_name, revision=revision)
         cfg.num_hidden_layers = int(truncate_layers)
         if getattr(cfg, "layer_types", None):
             cfg.layer_types = cfg.layer_types[: int(truncate_layers)]
@@ -459,7 +463,7 @@ def extract_multidepth_hidden_states(
         kw["quantization_config"] = BitsAndBytesConfig(
             load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16
         )
-        kw["device_map"] = {"": 0}
+        kw["device_map"] = {"": torch.device(device)}
         backbone = AutoModel.from_pretrained(model_name, **kw).eval()
     else:
         backbone = AutoModel.from_pretrained(model_name, **kw).to(device).eval()
@@ -467,7 +471,7 @@ def extract_multidepth_hidden_states(
     layer_buffers = {l: [] for l in layers}
 
     for start in range(0, len(texts), batch_size):
-        batch_texts = [str(t) for t in texts[start : start + batch_size]]
+        batch_texts = [str(t) or tok.eos_token for t in texts[start : start + batch_size]]
         enc = tok(
             batch_texts,
             padding=True,
@@ -482,8 +486,7 @@ def extract_multidepth_hidden_states(
         hs = out.hidden_states
 
         mask = att_mask.unsqueeze(-1).float()
-        if mask.shape[1] > 1:
-            mask[:, 0, :] = 0.0
+        mask[:, 0, :] *= (att_mask.sum(dim=1) == 1).unsqueeze(-1)
         denom = torch.clamp(mask.sum(dim=1), min=1.0)
 
         for l in layers:
