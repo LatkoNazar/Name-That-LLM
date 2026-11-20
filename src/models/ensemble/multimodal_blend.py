@@ -7,6 +7,7 @@ from scipy.optimize import minimize
 from scipy.special import softmax
 
 from src.labels import FAMILY_MEMBERS, ID_TO_LABEL, LABEL_TO_ID
+from src.models.ensemble.assignment import distinct_assignment
 from src.models.ensemble.sinkhorn import SinkhornBalancer
 
 DEFAULT_COMPONENT_WEIGHTS: Dict[str, float] = {
@@ -24,6 +25,23 @@ DEFAULT_COMPONENT_WEIGHTS: Dict[str, float] = {
     "op18": 0.620,
     "cross_modernbert": 0.215,
     "cross_deberta": 0.210,
+}
+
+K2_COMPONENT_WEIGHTS: Dict[str, float] = {
+    "single": 0.0000,
+    "sc": 0.1112,
+    "dc": 0.0154,
+    "gauss_d": 0.0419,
+    "h4_wpca": 0.0105,
+    "h4_rd": 0.0447,
+    "h8_wpca": 0.0016,
+    "h8_rd": 0.3717,
+    "qlora": 0.0255,
+    "deberta": 0.0203,
+    "glm_edge": 0.0048,
+    "op18": 0.2169,
+    "cross_modernbert": 0.0264,
+    "cross_deberta": 0.1091,
 }
 
 CONFUSION_GROUP_SPECS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
@@ -176,6 +194,16 @@ class MultimodalEnsembleBlend:
         claude_vs_glm: Optional[np.ndarray] = None,
         openai_qwen_kimi: Optional[np.ndarray] = None,
         specialist_probs: Optional[Mapping[str, np.ndarray]] = None,
+        openpool_specialist_probs: Optional[Mapping[str, np.ndarray]] = None,
+        clusters=None,
+        distinct: bool = False,
     ) -> np.ndarray:
-        P = self.predict_proba(component_log_probs, claude_vs_glm, openai_qwen_kimi, specialist_probs)
-        return np.array([ID_TO_LABEL[int(i)] for i in P.argmax(axis=1)], dtype=object)
+        P = self.predict_proba(
+            component_log_probs, claude_vs_glm, openai_qwen_kimi, specialist_probs,
+            openpool_specialist_probs=openpool_specialist_probs,
+        )
+        if distinct and clusters is not None:
+            ids = distinct_assignment(P, clusters)
+        else:
+            ids = P.argmax(axis=1)
+        return np.array([ID_TO_LABEL[int(i)] for i in ids], dtype=object)
