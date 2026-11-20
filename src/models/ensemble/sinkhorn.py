@@ -18,10 +18,17 @@ class SinkhornBalancer:
       - column sums match column marginals c (target class priors)
     """
 
-    def __init__(self, max_iter: int = 50, tol: float = 1e-4, blend_weight: float = 0.30):
+    def __init__(
+        self,
+        max_iter: int = 50,
+        tol: float = 1e-4,
+        blend_weight: float = 0.30,
+        temperature: float = 1.0,
+    ):
         self.max_iter = max_iter
         self.tol = tol
         self.blend_weight = blend_weight
+        self.temperature = float(temperature)
 
     def balance(
         self,
@@ -51,7 +58,12 @@ class SinkhornBalancer:
 
         r = np.full(N, 1.0 / N, dtype=np.float64)
 
-        M = np.maximum(P.astype(np.float64), 1e-12)
+        P_in = np.maximum(P.astype(np.float64), 1e-12)
+        if self.temperature != 1.0:
+            P_in = np.power(P_in, self.temperature)
+            P_in = P_in / np.maximum(P_in.sum(axis=1, keepdims=True), 1e-12)
+
+        M = P_in
 
         u = np.ones(N, dtype=np.float64)
         v = np.ones(K, dtype=np.float64)
@@ -74,7 +86,7 @@ class SinkhornBalancer:
         P_scaled = P_scaled / np.maximum(row_sums_scaled, 1e-12)
 
         if self.blend_weight > 0.0:
-            log_orig = np.log(np.maximum(P, 1e-12))
+            log_orig = np.log(np.maximum(P_in, 1e-12))
             log_scaled = np.log(np.maximum(P_scaled, 1e-12))
             log_blend = (1.0 - self.blend_weight) * log_orig + self.blend_weight * log_scaled
             

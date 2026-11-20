@@ -301,7 +301,7 @@ def extract_self_normalizing_lm_distributions(
 
 
 from src.features.prompt_clustering import cluster_prompts_by_embeddings, cluster_test_prompts
-from src.models.bayesian_typo import BayesianTypoEncoder, _extract_typo_categorical_states
+from legacy_tries.bayesian_typo import BayesianTypoEncoder, _extract_typo_categorical_states
 from src.models.two_way_gaussian import fit_two_way_gaussian, log_softmax_np, score_two_way_gaussian
 
 

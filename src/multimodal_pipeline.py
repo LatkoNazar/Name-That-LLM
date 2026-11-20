@@ -7,7 +7,6 @@ import numpy as np
 from src.features.centering import l2_normalize_rows
 from src.features.prompt_clustering import cluster_test_prompts
 from src.labels import FAMILY_MEMBERS, ID_TO_LABEL, LABEL_TO_ID, LAB_OF
-from src.models.bayesian_typo import BayesianTypoEncoder
 from src.models.boundary_judge import BoundaryJudge
 from src.models.distributional_lr import DistributionalModel
 from src.models.embedding_wpca import EmbeddingWPCAModel
@@ -27,16 +26,14 @@ def _stack_embeddings(embeddings: Mapping[str, np.ndarray], order: Sequence[str]
 
 
 class MultimodalFoldPipeline:
-    """Fits all single-model components on one training split and predicts via MultimodalEnsembleBlend."""
+    """Fits all active single-model components on one training split and predicts via MultimodalEnsembleBlend."""
 
     def __init__(self, blend: Optional[MultimodalEnsembleBlend] = None, random_state: int = 42):
         self.blend = blend or MultimodalEnsembleBlend()
         self.random_state = random_state
         self.sparse_svc = MultiViewSparseSVC(random_state=random_state)
         self.dist_model = DistributionalModel(random_state=random_state)
-        self.typo_model = BayesianTypoEncoder(alpha=0.5)
         self.backbone_models: Dict[str, EmbeddingWPCAModel] = {}
-        self.judge_cg: Optional[BoundaryJudge] = None
         self.judge_oqm: Optional[BoundaryJudge] = None
         self.specialists: Dict[str, ConfusionGroupSpecialist] = {}
         self.emb_order_: Tuple[str, ...] = ()
@@ -58,8 +55,6 @@ class MultimodalFoldPipeline:
         self.dist_model.fit(X_dist, y_arr, groups)
         Xdc_tr = self.dist_model.transform_centered(X_dist, groups)
 
-        self.typo_model.fit(texts, y_arr, n_classes=18)
-
         ridge_alphas = {"h4": 20.0, "h8": 25.0}
         self.backbone_models = {}
         for name, mat in embeddings.items():
@@ -74,11 +69,6 @@ class MultimodalFoldPipeline:
 
         self.emb_order_ = tuple(k for k in ("qlora", "deberta", "glm_edge", "h4", "h8") if k in embeddings)
         E_tr = _stack_embeddings(embeddings, self.emb_order_)
-
-        self.judge_cg = BoundaryJudge(
-            [FAMILY_TO_ID["anthropic"], FAMILY_TO_ID["zai"]],
-            random_state=self.random_state,
-        ).fit(Xs_tr, Xdc_tr, E_tr, y_fam, groups)
 
         self.judge_oqm = BoundaryJudge(
             [FAMILY_TO_ID["openai"], FAMILY_TO_ID["qwen"], FAMILY_TO_ID["moonshot"]],
@@ -101,22 +91,20 @@ class MultimodalFoldPipeline:
         embeddings: Mapping[str, np.ndarray],
         groups: Optional[Sequence[Any]] = None,
         qlora_probs: Optional[np.ndarray] = None,
-    ) -> Tuple[Dict[str, np.ndarray], np.ndarray, np.ndarray, Dict[str, np.ndarray]]:
+    ) -> Tuple[Dict[str, np.ndarray], Optional[np.ndarray], np.ndarray, Dict[str, np.ndarray]]:
         active_groups = cluster_test_prompts(texts, cap=18, thr=0.035) if groups is None else groups
 
         lp_s, lp_sc, Xs = self.sparse_svc.predict_log_proba(texts, active_groups)
         lp_d, lp_dc, lp_g = self.dist_model.predict_log_proba(X_dist, active_groups)
         Xdc = self.dist_model.transform_centered(X_dist, active_groups)
-        ll_typo = self.typo_model.transform_log_likelihood(texts)
 
         comps: Dict[str, np.ndarray] = {
             "sc": lp_sc,
             "dc": lp_dc,
             "gauss_d": lp_g,
-            "typo": ll_typo,
         }
 
-        lp_single = 0.40 * lp_s + 0.40 * lp_d + 0.55 * ll_typo
+        lp_single = 0.50 * lp_s + 0.50 * lp_d
         if "h4" in self.backbone_models:
             m4 = self.backbone_models["h4"]
             lp_h4_s = m4.predict_wpca(embeddings["h4"], None)
@@ -138,13 +126,12 @@ class MultimodalFoldPipeline:
         comps["single"] = lp_single.astype(np.float32)
 
         E_val = _stack_embeddings(embeddings, self.emb_order_)
-        q_cg = self.judge_cg.predict_proba(Xs, Xdc, E_val, active_groups)
         q_oqm = self.judge_oqm.predict_proba(Xs, Xdc, E_val, active_groups)
         spec_probs = {
             name: spec.predict_proba(texts, X_dist, E_val, active_groups)
             for name, spec in self.specialists.items()
         }
-        return comps, q_cg, q_oqm, spec_probs
+        return comps, None, q_oqm, spec_probs
 
     def predict_proba(
         self,
@@ -155,7 +142,6 @@ class MultimodalFoldPipeline:
         qlora_probs: Optional[np.ndarray] = None,
         extra_log_probs: Optional[Mapping[str, np.ndarray]] = None,
         openpool_specialist_probs: Optional[Mapping[str, np.ndarray]] = None,
-        bpe_specialist_probs: Optional[Mapping[str, np.ndarray]] = None,
     ) -> np.ndarray:
         comps, q_cg, q_oqm, spec_probs = self.predict_components(
             texts, X_dist, embeddings, groups=groups, qlora_probs=qlora_probs
@@ -168,5 +154,4 @@ class MultimodalFoldPipeline:
             openai_qwen_kimi=q_oqm,
             specialist_probs=spec_probs,
             openpool_specialist_probs=openpool_specialist_probs,
-            bpe_specialist_probs=bpe_specialist_probs,
         )

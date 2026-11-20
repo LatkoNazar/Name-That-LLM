@@ -126,3 +126,28 @@ def test_pairwise_cross_encoder_pair_builders_and_collate():
     assert ids.shape == mask.shape == sa.shape == sb.shape
     assert ya.shape == (4,) and yb.shape == (4,) and sm.shape == (4,)
     assert not (sa & sb).any()
+
+
+def test_fit_class_weights_and_sharpened_sinkhorn():
+    from scipy.special import log_softmax
+    from src.models.ensemble.multimodal_blend import fit_class_weights
+
+    rng = np.random.default_rng(123)
+    n, k = 90, 18
+    y = np.tile(np.arange(k), n // k)
+    signal = np.eye(k)[y] * 2.5
+    comps = {
+        "sc": log_softmax(signal + rng.normal(scale=0.8, size=(n, k)), axis=1),
+        "dc": log_softmax(signal + rng.normal(scale=0.8, size=(n, k)), axis=1),
+        "op18": log_softmax(signal + rng.normal(scale=0.6, size=(n, k)), axis=1),
+    }
+    keys, w_mat = fit_class_weights(comps, y, reg_delta=0.12)
+    assert keys == ("sc", "dc", "op18")
+    assert w_mat.shape == (18, 3)
+
+    blend = MultimodalEnsembleBlend(class_weights=(keys, w_mat), sinkhorn_weight=0.45, sinkhorn_temperature=1.8)
+    probs = blend.predict_proba(comps)
+    assert probs.shape == (n, k)
+    assert not np.isnan(probs).any()
+    np.testing.assert_allclose(probs.sum(axis=1), 1.0, atol=1e-5)
+    assert (probs.argmax(axis=1) == y).mean() > 0.85
