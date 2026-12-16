@@ -249,7 +249,7 @@ class ModularInferencePipeline:
         if pipeline.load_artifacts(artifacts_dir):
             return pipeline
 
-        root_artifacts = Path("/home/nazar/Projects/Name-That-LLM/artifacts")
+        root_artifacts = Path(__file__).resolve().parent.parent / "artifacts"
         if root_artifacts.is_dir() and pipeline.load_artifacts(root_artifacts):
             return pipeline
 

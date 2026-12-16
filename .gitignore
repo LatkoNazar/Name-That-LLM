@@ -44,3 +44,12 @@ checkpoints/
 # Scratch exploration
 scratch/
 
+# Local agent workflow (kept untracked, not part of the published repo)
+.agents/
+.claude/
+.codex/
+.cursor/
+.gemini/
+.devin/
+AGENTS.md
+

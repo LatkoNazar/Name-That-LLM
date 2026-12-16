@@ -31,10 +31,10 @@ This directory documents every machine learning model, specialist, and combiner 
 ```
 
 ## Model Documentation
-1. [Base Models (Ridge & Logistic Regression)](file:///home/nazar/Projects/Name-That-LLM/docs/models/base_models.md)
-2. [Claude Specialist](file:///home/nazar/Projects/Name-That-LLM/docs/models/claude_specialist.md)
-3. [GPT Specialist](file:///home/nazar/Projects/Name-That-LLM/docs/models/gpt_specialist.md)
-4. [Gemini Specialist](file:///home/nazar/Projects/Name-That-LLM/docs/models/gemini_specialist.md)
-5. [GLM Specialist](file:///home/nazar/Projects/Name-That-LLM/docs/models/glm_specialist.md)
-6. [LogSumExp Combiner & Ensemble](file:///home/nazar/Projects/Name-That-LLM/docs/models/logsumexp_combiner.md)
-7. [Two-Stage QLoRA & Multi-Depth WPCA](file:///home/nazar/Projects/Name-That-LLM/docs/models/two_stage_qlora.md)
+1. [Base Models (Ridge & Logistic Regression)](base_models.md)
+2. [Claude Specialist](claude_specialist.md)
+3. [GPT Specialist](gpt_specialist.md)
+4. [Gemini Specialist](gemini_specialist.md)
+5. [GLM Specialist](glm_specialist.md)
+6. [LogSumExp Combiner & Ensemble](logsumexp_combiner.md)
+7. [Two-Stage QLoRA & Multi-Depth WPCA](two_stage_qlora.md)

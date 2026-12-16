@@ -48,7 +48,10 @@ def _run_script(name: str, extra: list, threads: int) -> int:
 
 
 def _verify(mode: str) -> int:
-    return subprocess.call([str(ROOT / ".agents/scripts/verify.sh"), f"--{mode}"], cwd=ROOT, env=_env(2))
+    verify_sh = ROOT / ".agents/scripts/verify.sh"
+    if verify_sh.exists():
+        return subprocess.call([str(verify_sh), f"--{mode}"], cwd=ROOT, env=_env(2))
+    return subprocess.call([sys.executable, "-m", "pytest", "tests", "-x", "-q"], cwd=ROOT, env=_env(2))
 
 
 def _status() -> int:
@@ -75,7 +78,11 @@ def _status() -> int:
 
 
 def _strip(paths: list) -> int:
-    return subprocess.call([sys.executable, str(ROOT / ".agents/scripts/strip_comments.py"), *(paths or ["src", "scripts", "tests"])], cwd=ROOT)
+    script = ROOT / ".agents/scripts/strip_comments.py"
+    if not script.exists():
+        print("strip-comments is part of the local agent workflow and is not available.")
+        return 1
+    return subprocess.call([sys.executable, str(script), *(paths or ["src", "scripts", "tests"])], cwd=ROOT)
 
 
 def build_parser() -> argparse.ArgumentParser:
