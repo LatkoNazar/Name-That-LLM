@@ -151,7 +151,8 @@ leaderboard is a compute gap, not an insight gap.
 │   ├── competition-retrospective.md   # ← start here: full account of what worked/failed
 │   ├── decisions/                     # ADR-001…007 (validation law, decode, Sinkhorn, k2 regime)
 │   ├── models/                        # model cards
-│   └── insights/                      # timestamped empirical findings
+│   ├── insights/                      # timestamped empirical findings
+│   └── idea-ledger/                   # working hypothesis log (validated/rejected)
 ├── reports/confusion_matrices/        # per-model & per-provider error atlas (CSV + PDF)
 ├── notebooks/                         # EDA + Kaggle submission notebooks
 ├── legacy_tries/                      # archived zero-gain approaches (with verdicts)
@@ -198,6 +199,8 @@ The submission path was designed for the competition's notebook runtime (9h budg
   text path · ADR-007 k2-regime weights.
 - **[Model cards](docs/models/)** — base models, provider specialists, combiner, QLoRA.
 - **[Empirical insights](docs/insights/)** — timestamped findings ledger.
+- **[Idea ledger](docs/idea-ledger/)** — the working hypothesis log: validated/rejected
+  ideas with evidence (e.g. triangle forensics, the k2 sweep).
 - **[Failed approaches](legacy_tries/)** — archived modules with zero-gain verdicts;
   negative results kept deliberately.
 

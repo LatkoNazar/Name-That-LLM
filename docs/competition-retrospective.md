@@ -249,6 +249,6 @@ Almost everything untried falls into one cell of a 2×2: {needs GPU vs free} × 
 - `artifacts/k2_optimized_weights.json` + `K2_COMPONENT_WEIGHTS` in `src/models/ensemble/multimodal_blend.py`
 - `src/models/ensemble/assignment.py` — cap-2 distinct decode (`k2_decode=True` in `MultimodalFoldPipeline.predict_labels`)
 - `scripts/k2_sweep.py` — reproducible k2-regime evaluator
-- Ledgers: `.agents/tickets/009` (triangle forensics), `.agents/tickets/010` (k2 sweep, full approach ledger incl. the public-0.70 comparison)
+- Ledgers: [idea-ledger/009](idea-ledger/009-cross-family-triangle-specialist.md) (triangle forensics), [idea-ledger/010](idea-ledger/010-k2-regime-research-sweep.md) (k2 sweep, full approach ledger incl. the public-0.70 comparison)
 - ADR-004 (Hungarian ban — cap-18 failure mode), ADR-007 (k2 regime + cap-2 assignment)
 - Timestamped findings: `docs/insights/data-analyzer.md`, `docs/insights/ml-engineer.md`

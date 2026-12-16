@@ -18,7 +18,7 @@
 - [x] No `prompt_id` overlap between `train_idx` and `val_idx`.
 - [x] No row-by-row iteration in hot inference paths.
 - [x] Public interface exposed through `src/<module>/__init__.py`.
-- [x] Fast check `./.agents/scripts/verify.sh --affected` passes with zero warnings.
+- [x] Fast check `./ntl verify` passes with zero warnings.
 
 ## Audit Log
 - `[2026-11-20 14:57]` The independent Open Pool + Qwen run made 1,292 errors on 2,699 held-out rows. There were 727 within-provider errors and 565 cross-provider errors. Provider BA was 69.28% when the provider was taken from the winning model and 51.76% when probabilities were summed by provider. Given the true provider, the current scores reached 65.31% model BA. Giving every correctly routed row the true model label reached 79.06% BA. Four exploratory row-only fusion changes failed to improve the 52.12% full-CV BA. [Matrices](../../reports/confusion_matrices/summary.json) · [Fusion probe](../../reports/confusion_matrices/row_only_fusion_probe.json)
