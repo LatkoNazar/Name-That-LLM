@@ -16,11 +16,84 @@ untried frontier.
 |---|---|
 | 5-fold prompt-disjoint CV, full context (k = 18 models/prompt) | **0.686** |
 | Realistic k ≈ 2 replay (subsampled draws, fresh seeds) | **~0.57–0.66** |
-| Public leaderboard (best documented submission) | **0.664** |
+| Public leaderboard, final verified submission (full ensemble) | **0.492** |
+
+Verified submission progression on the public leaderboard (hidden test, k ≈ 2):
+
+| Submission | What ran | Public BA |
+|---|---|---|
+| Classical stack | multi-view TF-IDF + stylometry + provider specialists + LogSumExp | 0.343 |
+| + deep embeddings | + Qwen3-4B/8B multidepth readouts (quant4), open-pool op18, markov, spectrometer | 0.461 |
+| **Full ensemble** | + GPT-2 spectrometer channels (X_dist 800d) + cross-encoders (DeBERTa-v3-large ×5 folds, ModernBERT ×5 folds) | **0.492** |
 
 The two CV numbers are not a contradiction — they are the central finding of this project
 (see [The k ≈ 2 law](#1-the-k--2-multiplicity-law)). Standard CV measures a *different problem*
 than the one the hidden test actually poses.
+
+## How good is that, honestly?
+
+Random guessing at 18 classes gives balanced accuracy **1/18 ≈ 0.056**. The final ensemble:
+
+- **~9× random** on the leaderboard (0.492), **~10× random** in regime-matched CV (0.572)
+- vs the official competition starter notebook (TF-IDF + LogReg): 0.322 → **+17pp**
+- vs the strongest *publicly documented* notebook pipelines at freeze time (~0.55 plateau): competitive, built from an independent feature philosophy (distributional tokenizer forensics + multidepth embeddings, not shared fold weights)
+
+**Provider-level accuracy is where the pipeline is genuinely strong** (k2-matched OOF recall):
+
+| Provider | Recall | Trust |
+|---|---|---|
+| Google (Gemini) | **94.2%** | excellent — family attribution is a solved problem here |
+| OpenAI (GPT) | **92.5%** | excellent |
+| Anthropic (Claude) | **83.9%** | strong |
+| Qwen | 70.0% | good (single-model family) |
+| Moonshot (Kimi) | 66.7% | moderate |
+| Zhipu (GLM) | 54.5% | weak — the style-clone wall |
+
+Per-model recall tells the sharper story — **which predictions you can act on**:
+
+| Trust tier | Models (k2-matched recall) |
+|---|---|
+| **High confidence** (>65%) | claude-opus-4-6 **90.9%**, claude-opus-5 76.5%, gpt-6-astra 76.5%, claude-sonnet-5 73.1%, gemini-3.1-pro 71.4%, qwen3.8-max 70.0%, kimi-k3 66.7%, gpt-5.6-sol 66.7% |
+| **Moderate** (45–65%) | claude-opus-4-8 61.9%, gpt-5.5 61.1%, gemini-3.6-flash 56.2%, gemini-3.8-flash 52.6%, gpt-5.6-luna 52.9%, gemini-3.7-flash 45.0% |
+| **Near-chance** (<35%) | claude-fable-5 22.2%, glm-5.3 25.0%, glm-5.3-flash 29.4%, gpt-5.6-terra 30.8% |
+
+Read this as a deployment guide: when the system says "claude-opus-4-6" or "gpt-6-astra",
+believe it. When it says anything inside {glm-5.3, glm-5.3-flash, claude-fable-5} or the
+gpt-5.6 sibling trio, it is reporting a coin flip inside a sibling cluster — the irreducible
+Bayes ceiling documented in [the confusion atlas](#3-the-confusion-atlas--errors-live-in-sibling-clusters).
+
+## Why we stopped here
+
+Everything left on the table is a **metric-squeezing hack, not an identification method**.
+The techniques that separate the very top of the leaderboard (per the public write-ups and
+shared artifact datasets, e.g. the 0.72+ pipeline) are competition-specific exploits of the
+exact label space:
+
+1. **Full-weights likelihood reading of GLM-5.3/Flash.** GLM is open-weight, so you can run
+   int4 layer-streamed inference of the *actual candidate model* and score `P_GLM(text)`
+   per token — direct forensic evidence no feature can match. This is the single biggest
+   documented gain at the top. It is also useless as a *method*: 15 of 18 labels
+   (Claude/GPT/Gemini/Kimi/Qwen frontier APIs) are closed-weight, so the channel exists only
+   because this competition happened to include two open-weight models. A real-world
+   authorship tool cannot compute likelihoods under weights it does not have.
+2. **Donor-fine-tuned LoRA reader stacks** — 5+ parallel LoRA heads on Qwen3-14B/8B,
+   Qwen2.5-14B, Llama-3.1-8B, up to int4 27B donors. Same technique scaled by GPU hours:
+   hours-to-days of fine-tuning per reader, ensembled. This buys leaderboard points through
+   compute, not insight.
+3. **Label-specific string exploits** — e.g. a Kimi-K3 prefix signature fused as a feature.
+   Brittle artifacts of the exact API versions in the test set; they evaporate the moment a
+   provider changes a system prompt.
+4. **Massive external pool unions** (186k+ rows) and shared community fold weights
+   (UltraBERT-380M, frozen GLM-4 encoders) — distribution-shifted augmentation that we
+   showed [hurts unless filtered](#6-distribution-shifted-augmentation-can-hurt), and that
+   answers "who scored best on *this* test set" rather than "what identifies a model".
+
+The project's goal was a *methodology* for authorship attribution under realistic constraints
+(prompt-disjoint validation, k≈2 regime fidelity, honest decode). The residual gap to the
+leaderboard top is a compute-and-exploit gap, not an insight gap — see
+[Road not taken](#road-not-taken--and-why). We consider the validated pipeline, the
+evaluation law, and the confusion-atlas ceilings the durable contributions, and 0.492 public
+BA their honest measure.
 
 ## The problem
 
